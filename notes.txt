@@ -1,0 +1,64 @@
+(
+- systeme read only avec partage d'un arbre
+
+- server REST + communication p2p en udp
+
+- authentification des utilisateurs par pseudo unique
+
+- utilisation de système cryptographiques (HTTPS, Arbre de Merkle et cryptage des messages)
+)
+
+
+- COMMUNICATION AVEC LE SERVEUR : 
+    -> ENREGISTREMENT AUPRÈS DU SERVEUR :       
+        1 - c envoie sa signature crypto avec un post
+        2 - c envoie d'une requête hello (qui permet au serveur d'enregistrer les adresses)
+        3 - s renvoie une requete helloReply qui permet de confirmer que c peut recevoir
+        ULTIME 4 => RESULTAT ET TEST FINAL : Si c ne renvoie pas le bon message (helloReply), l'adresse ne sera pas publié par s
+
+    -> HANDSHAKE : 
+        - Echange de hello et helloreply (PROTEGE CRYPTOGRAPHIQUEMENT)
+
+    -> TRANSFERT DE DONNÉES : 
+        - La demande de données se fait par une requete DatumRequest
+        - Protection par clés qui sont le hashage SHA-256 des données
+       (- Les requêtes Datum n'ont pas besoin de défenses car utilisation des arbres de Merkle)
+        
+
+DESCRIPTION DU SERVEUR-CLIENT
+
+- Obtenir la liste d'utilisateurs : requete GET sur /peers/
+    (réponse : reponse 200 (peut etre le code de la requete?) contenant la liste des gens)
+
+- Enregistrement de bob : requete PUT sur /peers/bob/key avec une clé de 64 octets dans le body (QUI RESTERA FIXE A TOUT JAMAIS)
+    (réponse : expiration du compte utilisateur au bout de 30 minutes)
+
+- Obtenir la cle public de bob : requete GET sur /peers/bob/key
+    (reponse : reponse 200 avec, dans le body, une cle de 64 octets)
+
+- Obtenir la liste des adresses de bob : requete Get sur /peers/bob/addresses
+    (reponse : liste d'adresses de sockets udp)
+
+
+FORMATS DES MESSAGES
+- 32 octets d'ID
+- 8 octets de Type
+- 16 octets de Taille
+- Taille octets de body
+- 32 octets de Signature
+        (TOUT CE QUI SUIVRA CES LIMITATIONS SERA IGNORÉ)
+
+    -> Type : [0; 127] = requêtes
+                    (0 : ping / 1 : Hello / 2 : Root / 3 : DatumRequest / 4 : NatTraversalRequest / 5 : NatTraversalRequest2)
+              [128; 255] = reponses
+                    (128 : ok / 129 : ERROR (le body contiendra un UTF-8 string) / 130 : HelloReply / 131 : RootReply / 132 : Datum  /133 : NoDatum)
+
+
+HANDSHAKE : 
+- 32 octets d'ID
+- 8 octets de Type
+- 16 octets de Taille
+- 32 octets sous forme de bitmap d'Extension
+- ?? espace pour les extensions (du fait que le champs ci dessus soit un bitmap, j'imagine)
+- Taille octets du nom de l'envoyeur
+- 32 octets de Signature
