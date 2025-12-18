@@ -1,16 +1,19 @@
-package protocolesinternet
+package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"fmt"
 	"io"
 	"net/http"
+	"protocoles-internet/utils"
 	"strings"
 )
 
 const serveurAddress = "https://jch.irif.fr:8443/"
 
-var privateKey *ecdsa.PrivateKey = GeneratePrivateKey()
+var privateKey *ecdsa.PrivateKey = utils.GeneratePrivateKey()
+var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 
 func GetPeersList() []string {
 	resp, err := http.Get(serveurAddress + "peers")
@@ -31,21 +34,25 @@ func GetPeersList() []string {
 
 func subscribe(name string) bool {
 	client := &http.Client{}
-	// request, err := http.NewRequest("PUT", serveurAddress+"/peers/"+name+"key" /* cle public */)
-	/*if err != nil {
+	request, err := http.NewRequest("PUT", serveurAddress+"peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
+	if err != nil {
 		fmt.Println("Error while subscribing to the server : ", err)
 		return false
 	}
 
 	resp, err := client.Do(request)
-	if err != nil || resp.StatusCode != 200 {
+	if err != nil {
 		fmt.Println("Error while trying to subscribe : ", err)
 		return false
+	} else if resp.StatusCode != 200 {
+		body, _ := io.ReadAll(resp.Body)
+		fmt.Println("Server response :", string(body))
 	}
-	*/
+
 	return true
 }
 
 func main() {
 	GetPeersList()
+	subscribe("FinnLHumain")
 }

@@ -1,4 +1,4 @@
-package protocolesinternet
+package utils
 
 import (
 	"encoding/binary"
@@ -6,8 +6,6 @@ import (
 )
 
 const nbr_extensions = 0
-
-/* pas de conversion big endian */
 
 func SendHello(id uint32, reply bool, signature uint32, name string) []byte {
 	l := len(name)
