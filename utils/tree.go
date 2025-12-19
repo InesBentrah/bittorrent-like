@@ -2,35 +2,11 @@ package utils
 
 import (
 	"crypto/sha256"
-	"encoding"
 	"fmt"
+	"math/rand"
 	"os"
+	"time"
 )
-
-/*
-	Arbre de Merkle :
-		- chunk = 0 -> cette data suivra directement le champs type(1024 bytes)
-		- Directory = 1 -> après le champs type, on aura un entier [0; 16] d'éléments X de 64 bytes
-							X : 32 premier bytes = filename (VOIR SI BESOIN DU PADDING)
-								32 derniers bytes = contenu du fichier contenu dans le hash du datum
-		- Big = 2 -> concatenation de ses gosses, liste de [2; 32] hash (donc des chunk ou des big)
-		- BigDirectory = 3 -> comme des Big mais les enfants sont soient des directory ou des bigdirectory
-*/
-
-/*
-
-										BigDirectory 0
-								(hash(Node1.hash,  Node2.hash))
-								/   						\
-							Directory 1				 	BigDirectory 2
-			hash[("chunk3",chunk3.hashContent)] 	(hash(hash(Node4),  Node5.hash))
-									|						/				\
-								Chunk 3			 		Chunk 4	      		Big 5
-																		(hash(Node6))
-																			  |
-																			Chunk 6
-hash [("chunk3",chunk3.hashContent) + ("chunk4",chunk4.hashContent)]
-*/
 
 type ty int
 
@@ -42,166 +18,129 @@ const (
 )
 
 type Node struct {
-	Type     ty
-	Children int
-	Content  [][]byte
+	Type    ty
+	Content []byte
 }
 
-/*
-	Exemple :
-		- Fichier toto: Node{
-							Type: 0,
-							Content: hash(toto)
-						}
-		- Dossier tata (fic1, fic2, fic3) : Node{
-												Type: 1,
-												elements: 3,
-												Content:
-												(hash(
-													concatenate(32bytes("fic1")), 32bytes(fic1)),
-													concatenate(32bytes("fic2")), 32bytes(fic2)),
-													concatenate(32bytes("fic3")), 32bytes(fic3))
-													)
-												)
-											}
+func getHashOfNode(node Node) [32]byte {
+	buf := append([]byte{byte(node.Type)}, node.Content...)
+	return sha256.Sum256(buf)
+}
 
-*/
-
-/* *** NE PAS OUBLIER DE FERMER LE FICHIER*** */
-
-func getHashOfFile(file *os.File, filename string) []byte {
-	f := sha256.New()
+func getContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
-	_, err := file.Read(data)
+
+	size, err := file.ReadAt(data, index)
 	if err != nil {
-		fmt.Println("Error while reading the file %s : ", filename, err)
+		fmt.Println("Error while reading the file %s : ", file.Name(), err)
 		return nil
 	}
 
-	f.Write([]byte(data))
-	m, _ := f.(encoding.BinaryMarshaler)
-
-	c, err := m.MarshalBinary()
-	if err != nil {
-		fmt.Println("Error while marshaling the file %s : ", filename, err)
-		return nil
-	}
-
-	return c
+	return data[:size]
 }
 
-func createChunk(file *os.File, filename string) Node {
-	c := getHashOfFile(file, filename)
-
+func createChunk(file *os.File, index int) Node {
 	return Node{
-		Type:     CHUNK,
-		Children: 0,
-		Content:  [][]byte{c},
+		Type:    CHUNK,
+		Content: getContentFile(file, int64(index)),
 	}
 }
 
-func createBig(file *os.File, filename string, size int) Node {
-	var sizeLeft = size
-	var c [][]byte
-	for sizeLeft > 0 {
-		tmp := getHashOfFile(file, filename)
-		c = append(c, tmp)
-		sizeLeft -= 1024
+func createBig(file *os.File, size int) Node {
+	var hash []byte
+
+	for treated := 0; treated < size; treated += 1024 {
+		chunkHash := getHashOfNode(createChunk(file, treated))
+		hash = append(hash, chunkHash[:]...)
 	}
 
 	return Node{
-		Type:     BIG,
-		Children: 0,
-		Content:  c,
+		Type:    BIG,
+		Content: hash,
 	}
 }
 
-func createDirectory(filesnames []string, entries int) Node {
-	var sum [][]byte
-	for _, filename := range filesnames {
-		file, err := os.Open(filename)
-		if err != nil {
-			fmt.Println("Error while opening the file %s : ", filename, err)
-			break
-		}
-
-		c := getHashOfFile(file, filename)
-		filenameFormatted := sha256.Sum256([]byte(filename))
-		tmp := append(filenameFormatted[:], c...)
-
-		sum = append(sum, tmp)
-	}
-
-	return Node{
-		Type:     DIRECTORY,
-		Children: entries,
-		Content:  sum,
-	}
-}
-
-/* voir si ça correspond vraiment à la description */
-func createBigDirectory(filesnames []string, entries int) Node {
-	var sum [][]byte
+func createDirectory(filesnames []string) Node {
+	var sum []byte
+	var count int
 
 	for _, filename := range filesnames {
-		file, err := os.Open(filename)
-		if err != nil {
-			fmt.Println("Error while opening the file %s : ", filename, err)
-			break
-		}
+		tmp := make([]byte, 64)
+		// Nom du fichier sur 32 bits
+		nameFormatted := make([]byte, 32)
+		copy(nameFormatted, filename)
 
-		c := getHashOfFile(file, filename)
-		filenameFormatted := sha256.Sum256([]byte(filename))
-		tmp := append(filenameFormatted[:], c...)
+		// Hache du noeud des fichiers
+		nodeHash := getHashOfNode(createNode(false, []string{filename}))
 
-		sum = append(sum, tmp)
+		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
+		tmp = append(nameFormatted, nodeHash[:]...)
+
+		sum = append(sum, tmp[:]...)
+		count++
 	}
 
 	return Node{
-		Type:     BIGDIRECTORY,
-		Children: entries,
-		Content:  sum,
+		Type:    DIRECTORY,
+		Content: sum,
 	}
 }
 
-/* Quand on devras laisser la personne choisir, il faudra lui empecher de mettre plus de 16 fichiers */
-func createNode(folder bool, entries int, filename []string) Node {
+func createBigDirectory(filesnames []string) Node {
+	var hash []byte
+	count := 0
+
+	// SOyons fous, pourquoi ne pas mettre un nombre aléatoire ?
+	g := rand.New(rand.NewSource(time.Now().UnixNano()))
+
+	for count < len(filesnames) {
+		x := g.Intn(16) + 1
+		if count+x > len(filesnames) {
+			x = len(filesnames) - count
+		}
+
+		tmp := getHashOfNode(createDirectory(filesnames[count : count+x]))
+		count += x
+		hash = append(hash, tmp[:]...)
+	}
+
+	return Node{
+		Type:    BIGDIRECTORY,
+		Content: hash,
+	}
+}
+
+/* Quand on devras laisser la personne choisir, il faudra lui empècher de mettre plus de 32 fichiers dans les fichiers */
+func createNode(folder bool, filesnames []string) Node {
 	if !folder {
-		file, err := os.Open(filename[0])
+		file, err := os.Open(filesnames[0])
 		if err != nil {
-			fmt.Println("Error while opening the file %s : ", filename, err)
+			fmt.Println("Error while opening the file %s : ", filesnames, err)
 			return Node{}
 		}
+		defer file.Close()
 
 		info, _ := file.Stat()
-		if info.Size() >= (1024 * 32) {
-			return createBig(file, filename[0], int(info.Size()))
-		} else if info.Size() <= 1024 {
-			return createChunk(file, filename[0])
+		if info.Size() <= 1024 {
+			return createChunk(file, 0)
+
+		} else if info.Size() <= (1024 * 32) {
+			return createBig(file, int(info.Size()))
+
 		} else {
-			fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
+			fmt.Println("Error while opening the file %s : ", filesnames[0], " -> size too big !!!")
 			return Node{}
 		}
 
 	} else {
-		var count int
-		for _, file := range filename {
-			file, err := os.Open(file)
-			if err != nil {
-				fmt.Println("Error while opening the file %s : ", file, err)
-				return Node{}
-			}
-			info, _ := file.Stat()
+		if len(filesnames) <= 16 {
+			return createDirectory(filesnames)
 
-			count += int(info.Size())
-		}
+		} else if len(filesnames) > 16 && len(filesnames) <= 32 {
+			return createBigDirectory(filesnames)
 
-		if entries <= 16 && count <= (1024*16) {
-			return createDirectory(filename, entries)
-		} else if entries <= 16 && count <= (1024*32) {
-			return createBigDirectory(filename, entries)
 		} else {
-			fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
+			fmt.Println("Error : ", filesnames, " -> too many files !!!")
 			return Node{}
 		}
 	}

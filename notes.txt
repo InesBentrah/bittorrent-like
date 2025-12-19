@@ -62,3 +62,45 @@ HANDSHAKE :
 - ?? espace pour les extensions (du fait que le champs ci dessus soit un bitmap, j'imagine)
 - Taille octets du nom de l'envoyeur
 - 32 octets de Signature
+
+
+Arbre de Merkle :
+    - chunk = 0 -> cette data suivra directement le champs type(1024 bytes)
+    - Directory = 1 -> après le champs type, on aura un entier [0; 16] d'éléments X de 64 bytes
+                        X : 32 premier bytes = filename 
+                            32 derniers bytes = contenu du fichier contenu dans le hash du datum
+    - Big = 2 -> concatenation de ses gosses, liste de [2; 32] hash (donc des chunk ou des big)
+    - BigDirectory = 3 -> comme des Big mais les enfants sont soient des directory ou des bigdirectory
+
+
+                                    BigDirectory 0
+                            (hash(Node1.hash,  Node2.hash))
+                            /   						\
+                        Directory 1				 	BigDirectory 2
+        hash[("chunk3",chunk3.hashContent)] 	hash(hash(Node4),  Node5.hash)
+                                |						/				\
+                            Chunk 3			 		Chunk 4	      		Big 5
+                                                                    hash(Node6)
+                                                                            |
+                                                                        Chunk 6
+hash [("chunk3",chunk3.hashContent) + ("chunk4",chunk4.hashContent)]
+
+
+
+Exemple :
+    - Fichier toto: Node{
+                        Type: 0,
+                        Content: hash(toto)
+                    }
+    - Dossier tata (fic1, fic2, fic3) : Node{
+                                            Type: 1,
+                                            elements: 3,
+                                            Content:
+                                            (hash(
+                                                concatenate(32bytes("fic1")), 32bytes(fic1)),
+                                                concatenate(32bytes("fic2")), 32bytes(fic2)),
+                                                concatenate(32bytes("fic3")), 32bytes(fic3))
+                                                )
+                                            )
+                                        }
+
