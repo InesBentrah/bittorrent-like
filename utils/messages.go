@@ -124,6 +124,18 @@ func GetNatTraversalRequest(id uint32, reply bool, ipv4 bool, ip string, port ui
 	return msg
 }
 
+func GetErrorReply(id uint32, messageError string) []byte {
+	msg := make([]byte, 7+len(messageError))
+	binary.BigEndian.PutUint32(msg[0:4], id)
+	msg[4] = 129
+	binary.BigEndian.PutUint16(msg[5:7], uint16(len(messageError)))
+	for i, item := range []byte(messageError) {
+		msg[7+i] = item
+	}
+	return msg
+
+}
+
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
 	signature := MessageSignature(privateKey, msg)
 	//fmt.Println("signature", len(signature))
