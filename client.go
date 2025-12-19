@@ -72,6 +72,7 @@ func GetCryptographickeys(peername string) []byte {
 
 func subscribe(name string) bool {
 	client := &http.Client{}
+	fmt.Println("public key envoyé ", utils.FormatPublicKey(publicKey))
 	request, err := http.NewRequest("PUT", serveurAddress+"/peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
 	if err != nil {
 		fmt.Println("Error while subscribing to the server : ", err)
@@ -92,6 +93,45 @@ func subscribe(name string) bool {
 
 // Voir
 func HandShake(con net.Conn, peername string) {
+
+}
+
+func sendPing(con net.Conn, id []byte) {
+	rand.Read(id)
+	pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
+	n, err := con.Write(pingRq)
+	log.Println("len(msg) send ", n)
+	if err != nil {
+		log.Fatal("Write udp HelloReply", err)
+	}
+}
+
+func ReplyThread(con net.Conn) {
+	buffer := make([]byte, 1024)
+	for {
+		n, err := con.Read(buffer)
+		log.Println("READThread : read size :", n)
+		if err != nil {
+			log.Fatal("READ Thread", err)
+		}
+
+		Type := uint8(buffer[4])
+		//Ping Request
+		if Type == 0 {
+			pingreply := utils.GetPing(
+				binary.BigEndian.Uint32(buffer[0:4]), true)
+			n, err = con.Write(pingreply)
+			log.Println(" Read send len ", n)
+			if err != nil {
+				log.Fatal("Probleme de connexion")
+			}
+
+		}
+	}
+
+}
+
+func WriteThread(con net.Conn) {
 
 }
 
@@ -119,10 +159,10 @@ func main() {
 
 	// HelloRequest and HelloReply for register
 	// C -> HelloRequest -> S
-	// S -> HelloRequest -> C
-	// C -> HelloReply -> S
-	ipv6ServeurAdress := serveurAddress[1]
-	con, err := net.Dial("udp6", ipv6ServeurAdress)
+	// S -> HelloReply -> C
+
+	ipv4ServeurAdress := serveurAddress[0]
+	con, err := net.Dial("udp", ipv4ServeurAdress)
 	if err != nil {
 		log.Fatal("con to server", err)
 	}
@@ -135,7 +175,7 @@ func main() {
 		fmt.Println("key nil", key)
 		log.Fatal("Can't have key of Server")
 	}
-	fmt.Println(key)
+	fmt.Println("Sereveur Key recu", key)
 	serveurKeyP := utils.ParsePublicKey(key)
 	fmt.Println("afetr ParsePublicKey ")
 	fmt.Println(serveurKeyP)
@@ -164,6 +204,7 @@ func main() {
 
 		// Il se peut que je recoit des pings des reply
 		Type := uint8(buffer[4])
+		log.Println("Type ", Type)
 		if Type == 129 {
 			log.Fatal("Error Reply ", string(buffer[7:]))
 		} else {
@@ -173,12 +214,11 @@ func main() {
 				pingreply := utils.GetPing(
 					binary.BigEndian.Uint32(buffer[0:4]), true)
 				n, err = con.Write(pingreply)
-				log.Println("send len ", n)
+				log.Println(" Read send len ", n)
 				if err != nil {
 					log.Fatal("Probleme de connexion")
 				}
 				continue
-
 			} else if Type == 130 { //HelloReply
 				fmt.Println("id recu", binary.BigEndian.Uint32(buffer[0:4]))
 				fmt.Println("id envoyé", binary.BigEndian.Uint32(id[0:4]))
@@ -198,22 +238,62 @@ func main() {
 
 		}
 		fmt.Println("BUffer HELLO REPLY")
-		utils.PrintHelloMsg(buffer)
+		utils.PrintHelloMsg(buffer, n)
+
 		length := binary.BigEndian.Uint16(buffer[5:7])
-		okSign := utils.VerifySignature(buffer[7+length:7+length+32], serveurKeyP, buffer[:7+length])
-		if !okSign {
-			log.Println("Signature Not Match ")
+		signature := buffer[7+length : n]
+		fmt.Println("same signature ok ?", utils.VerifySignature(signature, serveurKeyP, buffer[:7+length]))
+
+		// HelloReply
+		buffer = make([]byte, 1024)
+		for {
+			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			n, err = con.Read(buffer)
+			log.Println("length read :", n)
+			if err != nil && RTT == RTTseuil {
+				fmt.Println("Reach to max waiting time of Reply")
+				log.Fatal("Hanshake failed")
+				break
+			} else if err != nil {
+				RTT = RTT * 2
+				continue
+			}
+			if err == nil {
+				break
+			}
+
 		}
 
-		// On envoie une HelloReply
+		// HelloRequest de Serveur
+		Type = uint8(buffer[4])
+		fmt.Println("type ", Type)
+		signature = buffer[7+length : n]
+		fmt.Println("same signature ok ?", utils.VerifySignature(signature, serveurKeyP, buffer[:7+length]))
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(buffer[0:4]), true, username, privateKey)
 		n, err = con.Write(HelloReply)
-		log.Println("len(msgsend)", n)
+		log.Println("n send ", n)
 		if err != nil {
-			log.Fatal("Write udp HelloReply", err)
+			log.Fatal(err)
 		}
 
-		// to verify if the key has published
+		RTT = RTTi
+
+		for {
+			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			n, err = con.Read(buffer)
+			log.Println("length read :", n)
+			if err != nil && RTT >= RTTseuil {
+				fmt.Println("Reach to max waiting time of Reply")
+				break
+			} else if err != nil {
+				RTT = RTT * 2
+				continue
+			}
+			if err == nil {
+				break
+			}
+
+		}
 
 		addresses := GetPeerAdresses(username)
 		if addresses != nil {

@@ -125,10 +125,12 @@ func GetNatTraversalRequest(id uint32, reply bool, ipv4 bool, ip string, port ui
 }
 
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
-	return append(msg, MessageSignature(privateKey, msg)...)
+	signature := MessageSignature(privateKey, msg)
+	//fmt.Println("signature", len(signature))
+	return append(msg, signature...)
 }
 
-func PrintHelloMsg(msg []byte) {
+func PrintHelloMsg(msg []byte, n int) {
 
 	fmt.Println("Data Codé")
 	fmt.Println("id ", binary.BigEndian.Uint32(msg[0:4]))
@@ -137,5 +139,6 @@ func PrintHelloMsg(msg []byte) {
 	fmt.Println("length ", length, "taiile msg", len(msg))
 	fmt.Println("extension ", binary.BigEndian.Uint32(msg[7:11]))
 	fmt.Println("name :" + string(msg[11:11+length-4]))
+	fmt.Println("Signature : ", msg[11+length-4:n])
 
 }
