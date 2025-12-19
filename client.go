@@ -92,55 +92,6 @@ func subscribe(name string) bool {
 	return true
 }
 
-// Voir
-func HandShake(con net.Conn, peername string) {
-
-}
-
-func sendPing(con net.Conn, id []byte) {
-	rand.Read(id)
-	pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
-	n, err := con.Write(pingRq)
-	log.Println("len(msg) send ", n)
-	if err != nil {
-		log.Fatal("Write udp HelloReply", err)
-	}
-}
-
-func ReplyThread(con net.Conn) {
-	buffer := make([]byte, 1024)
-	for {
-		n, err := con.Read(buffer)
-		log.Println("READThread : read size :", n)
-		if err != nil {
-			log.Fatal("READ Thread", err)
-		}
-
-		Type := uint8(buffer[4])
-		//Ping Request
-		if Type == 0 {
-			pingreply := utils.GetPing(
-				binary.BigEndian.Uint32(buffer[0:4]), true)
-			n, err = con.Write(pingreply)
-			log.Println(" Read send len ", n)
-			if err != nil {
-				log.Fatal("Probleme de connexion")
-			}
-
-		}
-	}
-
-}
-
-func WriteThread(con net.Conn) {
-
-}
-
-func regitreAdressesP2P(con net.Conn) {
-	// Envoi du requête HelloRequest
-
-}
-
 func generenewID() []byte {
 	id := make([]byte, 4)
 	rand.Read(id)
@@ -178,7 +129,8 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, username, privateKey)
 		n, err := con.Write(helloRq)
 		if err != nil {
-			log.Fatal("connexion ", err)
+			log.Println("connexion ", err)
+			return false
 		}
 		log.Println("SendHelloRequest : n envoyé :", n, "& n to send :", len(helloRq))
 
@@ -202,15 +154,16 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 
 			}
 
-			Type := uint8(buffer[4])
-			if Type < 128 {
+			typemsg := uint8(buffer[4])
+			if typemsg < 128 {
 
-				if HandleRequest(Type, con, buffer) == -1 {
-					log.Fatal("SendHelloRequest HandleRequest ")
+				if HandleRequest(typemsg, con, buffer) == -1 {
+					log.Println("SendHelloRequest HandleRequest ")
+					return false
 				}
 
 			}
-			if Type == 130 { //HelloReply
+			if typemsg == 130 { //HelloReply
 				fmt.Println(" SendHelloRequest : id recu", binary.BigEndian.Uint32(buffer[0:4]))
 				fmt.Println(" SendHelloRequest : id envoyé", binary.BigEndian.Uint32(id[0:4]))
 			}
@@ -235,10 +188,66 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 
 }
 
+func SendPingRequest(con net.Conn) bool {
+
+	var buffer []byte
+	RTT := RTTi
+	id := generenewID()
+	for {
+		pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
+		n, err := con.Write(pingRq)
+		if err != nil {
+			log.Fatal("connexion ", err)
+			return false
+		}
+		log.Println("SendPingRequest : n envoyé :", n, "& n to send :", len(pingRq))
+
+		// Wait for Reply
+		for {
+			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			buffer = make([]byte, 1024)
+			n, err = con.Read(buffer)
+			if err != nil {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					if RTT == RTTseuil {
+						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
+						return false
+					} else {
+						RTT = RTT * 2
+						continue
+					}
+				}
+
+			}
+
+			typemsg := uint8(buffer[4])
+			if typemsg < 128 {
+
+				if HandleRequest(typemsg, con, buffer) == -1 {
+					log.Fatal("SendHelloRequest HandleRequest ")
+				}
+
+			}
+
+			if typemsg == 128 && SameID(buffer[0:4], id) {
+				log.Printf("SendHelloRequest : SAME IDRequest")
+				return true
+				// si ce n'est pas le meme id
+			} else {
+				continue
+			}
+
+		}
+
+	}
+
+}
+
 // Function returns -1 if error else the code of typeRequest
 func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 
 	if typemsg == 0 {
+		log.Println("HANDLE PING REQUEST")
 		pingreply := utils.GetPing(
 			binary.BigEndian.Uint32(data[0:4]), true)
 		n, err := con.Write(pingreply)
@@ -249,6 +258,8 @@ func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 
 		//HelloRquest
 	} else if typemsg == 1 {
+		log.Println("HANDLE HELLO REQUEST")
+
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(data[0:4]), true, username, privateKey)
 		n, err := con.Write(HelloReply)
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
@@ -278,22 +289,6 @@ func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 	}
 	return int(typemsg)
 
-	/*
-		else
-
-			// Si le message Reçu n'est pas le meme ID
-
-
-			// Si le code non reconnu , on renvoie une ErrorReply
-		} else {
-
-			continue
-
-
-		if Type == 129 {
-			log.Fatal("SendHelloRequest : Error Reply ", string(data[7:]))
-			return -1
-		}*/
 }
 
 func SameID(id1 []byte, id2 []byte) bool {
@@ -303,6 +298,15 @@ func SameID(id1 []byte, id2 []byte) bool {
 		}
 	}
 	return true
+}
+
+// Every 4 minute we send a pingRequest
+func KeepAlive(con net.Conn) {
+	if !SendPingRequest(con) {
+		log.Fatal("err SendPing")
+
+	}
+	time.Sleep(4 * time.Minute)
 }
 func main() {
 
@@ -362,7 +366,7 @@ func main() {
 		} else {
 			continue
 		}
-		time.Sleep(5 * time.Second)
+		time.Sleep(1 * time.Second)
 		addresses := GetPeerAdresses(username)
 		if addresses != nil {
 			if len(addresses) > 1 {
@@ -375,5 +379,9 @@ func main() {
 		}
 
 	}
+
+	go KeepAlive(con)
+
+	/// IL FAUT IMPLEMENTER LE SERVEUR UDP ICI
 
 }
