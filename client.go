@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -23,7 +24,6 @@ var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 var expirationtimeRegisterS time.Time
 var RTTi int = 2
 var RTTseuil int = 30
-var cpt uint32 = 0
 
 var serverName = "jch.irif.fr"
 
@@ -116,76 +116,113 @@ func main() {
 		}
 
 	}
-	fmt.Println("HTTP POST finish")
+
 	// HelloRequest and HelloReply for register
 	// C -> HelloRequest -> S
 	// S -> HelloRequest -> C
-	// C -> HelloReply ->S
-	ipv4ServeurAdress := serveurAddress[0]
-	con, err := net.Dial("udp", ipv4ServeurAdress)
+	// C -> HelloReply -> S
+	ipv6ServeurAdress := serveurAddress[1]
+	con, err := net.Dial("udp6", ipv6ServeurAdress)
 	if err != nil {
 		log.Fatal("con to server", err)
 	}
 	RTT := RTTi
-	fmt.Println(RTT)
+	id := make([]byte, 4)
+	rand.Read(id)
 
-	fmt.Println("Avnt key")
 	key := GetCryptographickeys(serverName)
 	if key == nil {
 		fmt.Println("key nil", key)
-	} else {
-		fmt.Println(key)
-		serveurKeyP := utils.ParsePublicKey(key)
-		fmt.Println("afetr ParsePublicKey ")
-		fmt.Println(serveurKeyP)
-		for {
-			helloRq := utils.GetHello(cpt, false, username)
-			n, err := con.Write(helloRq)
-			if err != nil {
-				log.Fatal("connexion ", err)
-			}
-			log.Println("n envoyé :", n, "& n to send :", len(helloRq))
+		log.Fatal("Can't have key of Server")
+	}
+	fmt.Println(key)
+	serveurKeyP := utils.ParsePublicKey(key)
+	fmt.Println("afetr ParsePublicKey ")
+	fmt.Println(serveurKeyP)
+	for {
+		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, username, privateKey)
+		n, err := con.Write(helloRq)
+		if err != nil {
+			log.Fatal("connexion ", err)
+		}
+		log.Println("n envoyé :", n, "& n to send :", len(helloRq))
 
-			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
-			HelloRequestS := make([]byte, 1024)
-			n, err = con.Read(HelloRequestS)
-			log.Println(" length read :", n)
+		con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+		buffer := make([]byte, 1024)
+		n, err = con.Read(buffer)
+		log.Println("length read :", n)
 
-			if err != nil && RTT == RTTseuil {
-				fmt.Println("Reach to max waiting time of Reply")
-				log.Fatal("Hanshake failed")
-			} else if err != nil {
-				RTT = RTT * 2
+		if err != nil && RTT == RTTseuil {
+			fmt.Println("Reach to max waiting time of Reply")
+			log.Fatal("Hanshake failed")
+		} else if err != nil {
+			RTT = RTT * 2
+			continue
+		}
+
+		log.Println(" first Receive MSGType ", buffer[4])
+
+		// Il se peut que je recoit des pings des reply
+		Type := uint8(buffer[4])
+		if Type == 129 {
+			log.Fatal("Error Reply ", string(buffer[7:]))
+		} else {
+			// Si c'est ping alors pingReply
+
+			if Type == 0 {
+				pingreply := utils.GetPing(
+					binary.BigEndian.Uint32(buffer[0:4]), true)
+				n, err = con.Write(pingreply)
+				log.Println("send len ", n)
+				if err != nil {
+					log.Fatal("Probleme de connexion")
+				}
 				continue
-			}
 
-			okSign := utils.VerifySignature(HelloRequestS[7+4+len(serverName):], serveurKeyP, HelloRequestS[:7+4+len(serverName)])
-			if !okSign {
-				log.Println("Signature Not Match ")
-				log.Fatal()
-			}
-
-			// On envoie une HelloReply
-			HelloReply := utils.GetHello(binary.BigEndian.Uint32(HelloRequestS[0:4]), true, username)
-			n, err = con.Write(HelloReply)
-			log.Println("len(msgsend)", n)
-			if err != nil {
-				log.Fatal("Write udp HelloReply", err)
-			}
-
-			// to verify if the key has published
-
-			addresses := GetPeerAdresses(username)
-			if addresses != nil {
-				fmt.Println(addresses[0])
-				break
+			} else if Type == 130 { //HelloReply
+				fmt.Println("id recu", binary.BigEndian.Uint32(buffer[0:4]))
+				fmt.Println("id envoyé", binary.BigEndian.Uint32(id[0:4]))
+				same := true
+				for i, item := range buffer[0:4] {
+					if id[i] != item {
+						log.Println("NOT THE SAME ID REQUEST IGNORE ")
+						same = false
+						break
+					}
+				}
+				if same {
+					log.Printf("SAME IDRequest")
+				}
 
 			}
-			fmt.Println("adresses no enregistrer")
 
 		}
-	}
+		fmt.Println("BUffer HELLO REPLY")
+		utils.PrintHelloMsg(buffer)
+		length := binary.BigEndian.Uint16(buffer[5:7])
+		okSign := utils.VerifySignature(buffer[7+length:7+length+32], serveurKeyP, buffer[:7+length])
+		if !okSign {
+			log.Println("Signature Not Match ")
+		}
 
-	cpt += 1
+		// On envoie une HelloReply
+		HelloReply := utils.GetHello(binary.BigEndian.Uint32(buffer[0:4]), true, username, privateKey)
+		n, err = con.Write(HelloReply)
+		log.Println("len(msgsend)", n)
+		if err != nil {
+			log.Fatal("Write udp HelloReply", err)
+		}
+
+		// to verify if the key has published
+
+		addresses := GetPeerAdresses(username)
+		if addresses != nil {
+			fmt.Println(len(addresses), addresses[0])
+			break
+
+		}
+		fmt.Println("adresses no enregistrer")
+
+	}
 
 }

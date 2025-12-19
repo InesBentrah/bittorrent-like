@@ -3,28 +3,31 @@ package utils
 import (
 	"crypto/ecdsa"
 	"encoding/binary"
+	"fmt"
 	"net"
 )
 
 const nbr_extensions = 0
 
-func GetHello(id uint32, reply bool, name string) []byte {
-	l := len(name)
+func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) []byte {
+	lenBody := len(name) + 4 // 4 octet de bitmap+taille de nom
 
-	msg := make([]byte, 4+1+2+2+l)
+	msg := make([]byte, 7+lenBody) // les 32 octets de signatures sera ajouté à la fin
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
-		msg[4] = uint8(130)
+		msg[4] = 130
 	} else {
-		msg[4] = uint8(1)
+		msg[4] = 1
+	}
+	binary.BigEndian.PutUint16(msg[5:7], uint16(lenBody))
+
+	for i, item := range []byte(name) {
+		msg[11+i] = item
 	}
 
-	binary.BigEndian.PutUint16(msg[5:7], uint16(l+2))
-	binary.BigEndian.PutUint32(msg[7:11], nbr_extensions)
-	copy(msg[11:], name)
+	return SignMessage(msg, privateKey)
 
-	return msg
 }
 
 func GetRoot(id uint32, reply bool, hash string) []byte {
@@ -53,8 +56,6 @@ func GetPing(id uint32, reply bool) []byte {
 	} else {
 		msg[4] = uint8(0)
 	}
-
-	binary.BigEndian.PutUint16(msg[5:7], uint16(0))
 
 	return msg
 }
@@ -125,4 +126,16 @@ func GetNatTraversalRequest(id uint32, reply bool, ipv4 bool, ip string, port ui
 
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
 	return append(msg, MessageSignature(privateKey, msg)...)
+}
+
+func PrintHelloMsg(msg []byte) {
+
+	fmt.Println("Data Codé")
+	fmt.Println("id ", binary.BigEndian.Uint32(msg[0:4]))
+	fmt.Println("code ", msg[4])
+	length := binary.BigEndian.Uint16(msg[5:7])
+	fmt.Println("length ", length, "taiile msg", len(msg))
+	fmt.Println("extension ", binary.BigEndian.Uint32(msg[7:11]))
+	fmt.Println("name :" + string(msg[11:11+length-4]))
+
 }
