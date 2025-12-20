@@ -1,0 +1,28 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"strconv"
+)
+
+func main() {
+	addr, err := net.ResolveUDPAddr("udp", "80.215.197.55:11237")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(addr.IP, "  port ", addr.Port)
+	scan := bufio.NewScanner(os.Stdin)
+
+	scan.Scan()
+	number, err := strconv.Atoi(scan.Text())
+	// error possible out of range ,
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(number)
+
+}

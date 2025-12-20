@@ -26,6 +26,7 @@ var username string
 
 var serverName = "jch.irif.fr"
 var addr *net.UDPAddr = nil
+var addrServeur *net.UDPAddr = nil
 
 func getRequest(url string) []byte {
 	resp, err := http.Get(url)
@@ -305,7 +306,7 @@ func KeepAlive(con net.Conn) {
 	time.Sleep(4 * time.Minute)
 }
 
-func HandShake(peerName string) bool {
+func HandShake(peerName string) (bool, net.Conn) {
 
 	//GET Server adresses
 	peerAddress := GetPeerAdresses(peerName)
@@ -314,7 +315,7 @@ func HandShake(peerName string) bool {
 	}
 	if len(peerAddress) <= 1 {
 		log.Println(peerName + ": " + "hasn't register adresses")
-		return false
+		return false, &net.UDPConn{}
 	}
 
 	// TO CREATE A CONNECTED SOCKET
@@ -336,7 +337,7 @@ func HandShake(peerName string) bool {
 	for _, item := range peerAddress {
 		if item == "" {
 			log.Println(peerName + " adresses : NO ONE IS reacheable ")
-			return false
+			return false, &net.UDPConn{}
 		}
 		con, err = net.Dial("udp", item)
 		if err != nil {
@@ -367,7 +368,7 @@ func HandShake(peerName string) bool {
 				}
 				cpt = cpt - 1
 			} else if buffer == nil {
-				return false
+				return false, &net.UDPConn{}
 			} else {
 				break
 			}
@@ -389,9 +390,9 @@ func HandShake(peerName string) bool {
 				fmt.Println(len(addresses), addresses[0])
 				addr, err = net.ResolveUDPAddr("udp", addresses[0])
 				if err != nil {
-					return false
+					return false, &net.UDPConn{}
 				}
-				return true
+				return true, con
 			} else {
 				continue
 			}
@@ -418,22 +419,70 @@ func main() {
 	}
 
 	//Hanshake avec le serveur
-	if !HandShake(serverName) {
+	ok, con := HandShake(serverName)
+	if !ok {
 		log.Fatal("Can't reach server")
 	}
 
 	/// IL FAUT IMPLEMENTER LE SERVEUR UDP
 
+	/*peers := GetPeersList()
+	fmt.Println("Follow is all the peer you can connect ")
+	for i, item := range peers {
+		fmt.Println(i, ":", item)
+	}
+	fmt.Println("Give the number of the peer you want to connect")
+	scan.Scan()*/
+	conn, err := net.ListenUDP("udp", addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer conn.Close()
+	var buffer []byte
+	RTT := RTTi
+	id := generenewID()
 	for {
-		/*peers := GetPeersList()
-		fmt.Println("Follow is all the peer you can connect ")
-		for i, item := range peers {
-			fmt.Println(i, ":", item)
+		RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false, "")
+		n, err := con.Write(RootRq)
+		if err != nil {
+			log.Fatal("connexion ", err)
 		}
-		fmt.Println("Give the number of the peer you want to connect")
-		scan.Scan()*/
-		id := generenewID()
-		//rootRp := utils.GetRoot(id, false)
+		log.Println("SendPingRequest : n envoyé :", n, "& n to send :", len(RootRq))
+
+		// Wait for Reply
+		for {
+			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			buffer = make([]byte, 1024)
+			n, err = con.Read(buffer)
+			if err != nil {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					if RTT == RTTseuil {
+						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
+						return
+					} else {
+						RTT = RTT * 2
+						break
+					}
+				}
+
+			}
+
+			typemsg := uint8(buffer[4])
+			if typemsg < 128 {
+
+				if HandleRequest(typemsg, con, buffer) == -1 {
+					log.Fatal("SENDROOT HandleRequest ")
+				}
+
+			}
+
+			if typemsg == 131 && SameID(buffer[0:4], id) {
+				log.Printf("SENDROOT : SAME IDRequest")
+				return
+				// si ce n'est pas le meme id
+			}
+
+		}
 
 	}
 
