@@ -27,6 +27,7 @@ var RTTseuil int = 30
 var username string
 
 var serverName = "jch.irif.fr"
+var addr *net.UDPAddr = nil
 
 func getRequest(url string) []byte {
 	resp, err := http.Get(url)
@@ -101,7 +102,6 @@ func readAMsg(con net.Conn) []byte {
 	RTT := RTTi
 	buffer := make([]byte, 1024)
 	for {
-		con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
 		n, err := con.Read(buffer)
 		log.Println("length read :", n)
 		if err != nil && RTT == RTTseuil {
@@ -136,7 +136,6 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 
 		// Wait for HelloReply
 		for {
-
 			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
 			buffer = make([]byte, 1024)
 			n, err = con.Read(buffer)
@@ -255,6 +254,8 @@ func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 
 		//HelloRquest
 	} else if typemsg == 1 {
+
+		// faut enregistrer le client dans une map
 		log.Println("HANDLE HELLO REQUEST")
 
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(data[0:4]), true, username, privateKey)
@@ -305,54 +306,53 @@ func KeepAlive(con net.Conn) {
 	}
 	time.Sleep(4 * time.Minute)
 }
-func main() {
+
+func HandShake(peerName string) bool {
 
 	//GET Server adresses
-	serveurAddress := GetPeerAdresses(serverName)
-	for i, item := range serveurAddress {
+	peerAddress := GetPeerAdresses(peerName)
+	for i, item := range peerAddress {
 		fmt.Println(i, ":", item)
 	}
-
-	// boucle to enter a peernale
-	scan := bufio.NewScanner(os.Stdin)
-	for {
-		fmt.Print("Enter a peername to subscribe please :")
-		scan.Scan()
-		username = scan.Text()
-		fmt.Println("You enter name \"" + username + "\"")
-		if subscribe(username) {
-			break
-		} else {
-			fmt.Println("The name has already used , try an another")
-		}
-
-	}
-	// TO CREATE A CONNECTED SOCKET WITH SERVER
-	ipv4ServeurAdress := serveurAddress[0]
-	con, err := net.Dial("udp", ipv4ServeurAdress)
-	if err != nil {
-		log.Fatal("con to server", err)
+	if len(peerAddress) <= 1 {
+		log.Println(peerName + ": " + "hasn't register adresses")
+		return false
 	}
 
-	// TO GET SERVER PUBLIX KEY
-	key := GetCryptographickeys(serverName)
+	// TO CREATE A CONNECTED SOCKET
+	var con net.Conn
+	var err error
+
+	// TO GET PUBLIC KEY
+	key := GetCryptographickeys(peerName)
 	if key == nil {
 		fmt.Println("key nil", key)
 		log.Fatal("Can't have key of Server")
 	}
-	serveurKeyP := utils.ParsePublicKey(key)
+	peerPublicKey := utils.ParsePublicKey(key)
 
 	// Envoi HelloRequest. Comme on est en UDP ,
-	// une mecanisme de retransmission  est implémenté en backoff exponentielle
+	// une mécanisme de retransmission  est implémenté en backoff exponentielle
 	// Mais qu'il faut aussi mettre des mecanisme si on recoit d'autre requete lorsqu'on attends de recevoir le reply
 
-	if !(SendHelloRequest(con, serveurKeyP)) {
-		log.Fatal("failed SendHelloRequest serv")
+	for _, item := range peerAddress {
+		if item == "" {
+			log.Println(peerName + " adresses : NO ONE IS reacheable ")
+			return false
+		}
+		con, err = net.Dial("udp", item)
+		if err != nil {
+			log.Fatal("Dial ")
+		} else {
+			if SendHelloRequest(con, peerPublicKey) {
+				break
+			}
+		}
 
 	}
 
 	// HelloRequest de Serveur
-	//si buffer est nil ??? ->
+	//si buffer est ->
 	//  on recommence le helloRequest
 	// ( au bout de 3 fois si on n'a tjours pas recu HelloRequest
 	// alors on arrete le programme)
@@ -361,16 +361,15 @@ func main() {
 		cpt := 3
 		var buffer []byte
 		for {
+
 			buffer = readAMsg(con)
-
 			if buffer == nil && cpt >= 0 {
-				if !(SendHelloRequest(con, serveurKeyP)) {
-					log.Fatal("failed SendHelloRequest serv")
-
+				if !(SendHelloRequest(con, peerPublicKey)) {
+					log.Println("failed SendHelloRequest serv")
 				}
 				cpt = cpt - 1
 			} else if buffer == nil {
-				log.Fatal("failed Receive HelloRequest")
+				return false
 			} else {
 				break
 			}
@@ -390,7 +389,11 @@ func main() {
 		if addresses != nil {
 			if len(addresses) > 1 {
 				fmt.Println(len(addresses), addresses[0])
-				break
+				addr, err = net.ResolveUDPAddr("udp", addresses[0])
+				if err != nil {
+					return false
+				}
+				return true
 			} else {
 				continue
 			}
@@ -398,9 +401,42 @@ func main() {
 		}
 
 	}
+}
+func main() {
 
-	///go KeepAlive(con)
+	// boucle to enter a peername
+	scan := bufio.NewScanner(os.Stdin)
+	for {
+		fmt.Print("Enter a peername to subscribe please :")
+		scan.Scan()
+		username = scan.Text()
+		fmt.Println("You enter name \"" + username + "\"")
+		if subscribe(username) {
+			break
+		} else {
+			fmt.Println("The name has already used , try an another")
+		}
+
+	}
+
+	//Hanshake avec le serveur
+	if !HandShake(serverName) {
+		log.Fatal("Can't reach server")
+	}
 
 	/// IL FAUT IMPLEMENTER LE SERVEUR UDP
+
+	for {
+		/*peers := GetPeersList()
+		fmt.Println("Follow is all the peer you can connect ")
+		for i, item := range peers {
+			fmt.Println(i, ":", item)
+		}
+		fmt.Println("Give the number of the peer you want to connect")
+		scan.Scan()*/
+		id := generenewID()
+		//rootRp := utils.GetRoot(id, false)
+
+	}
 
 }
