@@ -17,8 +17,6 @@ import (
 	"time"
 )
 
-const serveurAddress = "https://jch.irif.fr:8443"
-
 var privateKey *ecdsa.PrivateKey = utils.GeneratePrivateKey()
 var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 var expirationtimeRegisterS time.Time
@@ -49,7 +47,7 @@ func getRequest(url string) []byte {
 }
 
 func GetPeersList() []string {
-	body := getRequest(serveurAddress + "/peers/")
+	body := getRequest(utils.ServeurAddress + "/peers/")
 	if body == nil {
 		return nil
 	}
@@ -58,7 +56,7 @@ func GetPeersList() []string {
 }
 
 func GetPeerAdresses(peername string) []string {
-	body := getRequest(serveurAddress + "/peers/" + peername + "/addresses")
+	body := getRequest(utils.ServeurAddress + "/peers/" + peername + "/addresses")
 	if body == nil {
 		return nil
 	}
@@ -68,13 +66,13 @@ func GetPeerAdresses(peername string) []string {
 }
 
 func GetCryptographickeys(peername string) []byte {
-	return getRequest(serveurAddress + "/peers/" + peername + "/key")
+	return getRequest(utils.ServeurAddress + "/peers/" + peername + "/key")
 }
 
 func subscribe(name string) bool {
 	client := &http.Client{}
 	fmt.Println("public key envoyé ", utils.FormatPublicKey(publicKey))
-	request, err := http.NewRequest("PUT", serveurAddress+"/peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
+	request, err := http.NewRequest("PUT", utils.ServeurAddress+"/peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
 	if err != nil {
 		fmt.Println("Error while subscribing to the server : ", err)
 		return false
