@@ -3,24 +3,9 @@ package utils
 import (
 	"crypto/sha256"
 	"fmt"
-	"math/rand"
+	"io"
 	"os"
-	"time"
 )
-
-type ty int
-
-const (
-	CHUNK        = 0
-	DIRECTORY    = 1
-	BIG          = 2
-	BIGDIRECTORY = 3
-)
-
-type Node struct {
-	Type    ty
-	Content []byte
-}
 
 func getHashOfNode(node Node) [32]byte {
 	buf := append([]byte{byte(node.Type)}, node.Content...)
@@ -31,7 +16,7 @@ func getContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
 
 	size, err := file.ReadAt(data, index)
-	if err != nil {
+	if err != nil && err != io.EOF {
 		fmt.Println("Error while reading the file %s : ", file.Name(), err)
 		return nil
 	}
@@ -62,7 +47,6 @@ func createBig(file *os.File, size int) Node {
 
 func createDirectory(filesnames []string) Node {
 	var sum []byte
-	var count int
 
 	for _, filename := range filesnames {
 		tmp := make([]byte, 64)
@@ -71,13 +55,12 @@ func createDirectory(filesnames []string) Node {
 		copy(nameFormatted, filename)
 
 		// Hache du noeud des fichiers
-		nodeHash := getHashOfNode(createNode(false, []string{filename}))
+		nodeHash := getHashOfNode(createTree(false, []string{filename}))
 
 		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
 		tmp = append(nameFormatted, nodeHash[:]...)
 
 		sum = append(sum, tmp[:]...)
-		count++
 	}
 
 	return Node{
@@ -90,11 +73,8 @@ func createBigDirectory(filesnames []string) Node {
 	var hash []byte
 	count := 0
 
-	// SOyons fous, pourquoi ne pas mettre un nombre aléatoire ?
-	g := rand.New(rand.NewSource(time.Now().UnixNano()))
-
 	for count < len(filesnames) {
-		x := g.Intn(16) + 1
+		x := 16
 		if count+x > len(filesnames) {
 			x = len(filesnames) - count
 		}
@@ -110,8 +90,7 @@ func createBigDirectory(filesnames []string) Node {
 	}
 }
 
-/* Quand on devras laisser la personne choisir, il faudra lui empècher de mettre plus de 32 fichiers dans les fichiers */
-func createNode(folder bool, filesnames []string) Node {
+func createTree(folder bool, filesnames []string) Node {
 	if !folder {
 		file, err := os.Open(filesnames[0])
 		if err != nil {
@@ -136,7 +115,7 @@ func createNode(folder bool, filesnames []string) Node {
 		if len(filesnames) <= 16 {
 			return createDirectory(filesnames)
 
-		} else if len(filesnames) > 16 && len(filesnames) <= 32 {
+		} else if len(filesnames) > 16 && len(filesnames) <= (32*16) {
 			return createBigDirectory(filesnames)
 
 		} else {
@@ -144,4 +123,11 @@ func createNode(folder bool, filesnames []string) Node {
 			return Node{}
 		}
 	}
+
+	/*
+		A essayer
+		func addNode(node Node, filesnames []string) {
+
+		}
+	*/
 }

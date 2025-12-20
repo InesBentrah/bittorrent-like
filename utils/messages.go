@@ -6,8 +6,6 @@ import (
 	"net"
 )
 
-const nbr_extensions = 0
-
 func GetHello(id uint32, reply bool, name string) []byte {
 	l := len(name)
 
@@ -15,13 +13,13 @@ func GetHello(id uint32, reply bool, name string) []byte {
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
-		msg[4] = uint8(130)
+		msg[4] = uint8(HelloReply)
 	} else {
-		msg[4] = uint8(1)
+		msg[4] = uint8(HelloRequest)
 	}
 
 	binary.BigEndian.PutUint16(msg[5:7], uint16(l+2))
-	binary.BigEndian.PutUint32(msg[7:11], nbr_extensions)
+	binary.BigEndian.PutUint32(msg[7:11], Nbr_extensions)
 	copy(msg[11:], name)
 
 	return msg
@@ -33,9 +31,9 @@ func GetRoot(id uint32, reply bool, hash string) []byte {
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
-		msg[4] = uint8(131)
+		msg[4] = uint8(RootReply)
 	} else {
-		msg[4] = uint8(2)
+		msg[4] = uint8(RootRequest)
 	}
 
 	binary.BigEndian.PutUint16(msg[5:7], uint16(l))
@@ -49,9 +47,9 @@ func GetPing(id uint32, reply bool) []byte {
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
-		msg[4] = uint8(128)
+		msg[4] = uint8(PingReply)
 	} else {
-		msg[4] = uint8(0)
+		msg[4] = uint8(PingRequest)
 	}
 
 	binary.BigEndian.PutUint16(msg[5:7], uint16(0))
@@ -67,7 +65,7 @@ func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte) []b
 		msg := make([]byte, 4+1+2+lHash+lValue)
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
-		msg[4] = 132
+		msg[4] = DataReply
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash+lValue))
 		copy(msg[7:], hash)
@@ -79,9 +77,9 @@ func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte) []b
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		if reply {
-			msg[4] = uint8(133)
+			msg[4] = uint8(NoDataReply)
 		} else {
-			msg[4] = uint8(3)
+			msg[4] = uint8(DataRequest)
 		}
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash))
@@ -109,9 +107,9 @@ func GetNatTraversalRequest(id uint32, reply bool, ipv4 bool, ip string, port ui
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
-		msg[4] = uint8(5)
+		msg[4] = uint8(NatTraversalReply)
 	} else {
-		msg[4] = uint8(4)
+		msg[4] = uint8(NatTraversalRequest)
 	}
 
 	l := len(ipBytes)

@@ -10,7 +10,6 @@ import (
 )
 
 /* *** *** *** *** *** *** *** *** Cryptographie *** *** *** *** *** *** *** *** */
-
 func GeneratePrivateKey() *ecdsa.PrivateKey {
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

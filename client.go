@@ -10,13 +10,11 @@ import (
 	"strings"
 )
 
-const serveurAddress = "https://jch.irif.fr:8443/"
-
 var privateKey *ecdsa.PrivateKey = utils.GeneratePrivateKey()
 var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 
 func GetPeersList() []string {
-	resp, err := http.Get(serveurAddress + "peers")
+	resp, err := http.Get(utils.ServeurAddress + "peers")
 	if err != nil {
 		fmt.Println("Error while getting the peers list : ", err)
 		return nil
@@ -34,7 +32,7 @@ func GetPeersList() []string {
 
 func subscribe(name string) bool {
 	client := &http.Client{}
-	request, err := http.NewRequest("PUT", serveurAddress+"peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
+	request, err := http.NewRequest("PUT", utils.ServeurAddress+"peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
 	if err != nil {
 		fmt.Println("Error while subscribing to the server : ", err)
 		return false
