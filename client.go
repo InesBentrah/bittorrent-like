@@ -148,7 +148,7 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 						return false
 					} else {
 						RTT = RTT * 2
-						continue
+						break
 					}
 				}
 
@@ -162,24 +162,23 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 					return false
 				}
 
-			}
-			if typemsg == 130 { //HelloReply
+			} else if typemsg == 130 { //HelloReply
 				fmt.Println(" SendHelloRequest : id recu", binary.BigEndian.Uint32(buffer[0:4]))
 				fmt.Println(" SendHelloRequest : id envoyé", binary.BigEndian.Uint32(id[0:4]))
-			}
 
-			if SameID(buffer[0:4], id) {
-				log.Printf("SendHelloRequest : SAME IDRequest")
-				length := binary.BigEndian.Uint16(buffer[5:7])
-				signature := buffer[7+length : n]
-				// Si la signature différent ignorée le message
-				if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+				if SameID(buffer[0:4], id) {
+					log.Printf("SendHelloRequest : SAME IDRequest")
+					length := binary.BigEndian.Uint16(buffer[5:7])
+					signature := buffer[7+length : n]
+					// Si la signature différent ignorée le message
+					if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+						continue
+					}
+					return true
+					// si ce n'est pas le meme id
+				} else {
 					continue
 				}
-				return true
-				// si ce n'est pas le meme id
-			} else {
-				continue
 			}
 
 		}
@@ -214,7 +213,7 @@ func SendPingRequest(con net.Conn) bool {
 						return false
 					} else {
 						RTT = RTT * 2
-						continue
+						break
 					}
 				}
 
@@ -233,8 +232,6 @@ func SendPingRequest(con net.Conn) bool {
 				log.Printf("SendHelloRequest : SAME IDRequest")
 				return true
 				// si ce n'est pas le meme id
-			} else {
-				continue
 			}
 
 		}
@@ -355,9 +352,31 @@ func main() {
 	}
 
 	// HelloRequest de Serveur
+	//si buffer est nil ??? ->
+	//  on recommence le helloRequest
+	// ( au bout de 3 fois si on n'a tjours pas recu HelloRequest
+	// alors on arrete le programme)
+
 	for {
-		buffer := readAMsg(con)
-		// si le buffer est nil relancer une HelloRequest
+		cpt := 3
+		var buffer []byte
+		for {
+			buffer = readAMsg(con)
+
+			if buffer == nil && cpt >= 0 {
+				if !(SendHelloRequest(con, serveurKeyP)) {
+					log.Fatal("failed SendHelloRequest serv")
+
+				}
+				cpt = cpt - 1
+			} else if buffer == nil {
+				log.Fatal("failed Receive HelloRequest")
+			} else {
+				break
+			}
+
+		}
+
 		typemsg := uint8(buffer[4])
 
 		HandleRequest(typemsg, con, buffer)
@@ -380,8 +399,8 @@ func main() {
 
 	}
 
-	go KeepAlive(con)
+	///go KeepAlive(con)
 
-	/// IL FAUT IMPLEMENTER LE SERVEUR UDP ICI
+	/// IL FAUT IMPLEMENTER LE SERVEUR UDP
 
 }
