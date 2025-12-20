@@ -7,11 +7,11 @@ import (
 	"os"
 )
 
-func getHashOfNode(node Node) [32]byte {
+func GetHashOfNode(node Node) [32]byte {
 	return sha256.Sum256(node.Content)
 }
 
-func getContentFile(file *os.File, index int64) []byte {
+func GetContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
 
 	size, err := file.ReadAt(data, index)
@@ -20,25 +20,25 @@ func getContentFile(file *os.File, index int64) []byte {
 		return nil
 	}
 
-	if debug {
+	if TestTree {
 		fmt.Println("Size of chunk : ", size)
 	}
 
 	return data[:size]
 }
 
-func createChunk(file *os.File, index int) Node {
+func CreateChunk(file *os.File, index int) Node {
 	return Node{
 		Type:    CHUNK,
-		Content: getContentFile(file, int64(index)),
+		Content: GetContentFile(file, int64(index)),
 	}
 }
 
-func createBig(file *os.File, size int) Node {
+func CreateBig(file *os.File, size int) Node {
 	var hash []byte
 
 	for treated := 0; treated < size; treated += 1024 {
-		chunkHash := getHashOfNode(createChunk(file, treated))
+		chunkHash := GetHashOfNode(CreateChunk(file, treated))
 		hash = append(hash, chunkHash[:]...)
 	}
 
@@ -48,7 +48,7 @@ func createBig(file *os.File, size int) Node {
 	}
 }
 
-func createDirectory(filesnames []string) Node {
+func CreateDirectory(filesnames []string) Node {
 	var sum []byte
 
 	for _, filename := range filesnames {
@@ -58,11 +58,10 @@ func createDirectory(filesnames []string) Node {
 		copy(nameFormatted, filename)
 
 		// Hache du noeud des fichiers
-		nodeHash := getHashOfNode(createNode(filename))
+		nodeHash := GetHashOfNode(CreateNode(filename))
 
 		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
 		tmp = append(nameFormatted, nodeHash[:]...)
-
 		sum = append(sum, tmp[:]...)
 	}
 
@@ -72,7 +71,7 @@ func createDirectory(filesnames []string) Node {
 	}
 }
 
-func createBigDirectory(filesnames []string) Node {
+func CreateBigDirectory(filesnames []string) Node {
 	var hash []byte
 	count := 0
 
@@ -82,7 +81,7 @@ func createBigDirectory(filesnames []string) Node {
 			x = len(filesnames) - count
 		}
 
-		tmp := getHashOfNode(createDirectory(filesnames[count : count+x]))
+		tmp := GetHashOfNode(CreateDirectory(filesnames[count : count+x]))
 		count += x
 		hash = append(hash, tmp[:]...)
 	}
@@ -93,7 +92,7 @@ func createBigDirectory(filesnames []string) Node {
 	}
 }
 
-func createNode(filename string) Node {
+func CreateNode(filename string) Node {
 	file, err := os.Open(filename)
 	if err != nil {
 		fmt.Println("Error while opening the file %s : ", filename, err)
@@ -103,10 +102,10 @@ func createNode(filename string) Node {
 
 	info, _ := file.Stat()
 	if info.Size() <= 1024 {
-		return createChunk(file, 0)
+		return CreateChunk(file, 0)
 
 	} else if info.Size() <= (1024 * 32) {
-		return createBig(file, int(info.Size()))
+		return CreateBig(file, int(info.Size()))
 
 	} else {
 		fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
@@ -114,14 +113,15 @@ func createNode(filename string) Node {
 	}
 }
 
-func createTree(filesnames []string) Node {
+func CreateTree(filesnames []string) Node {
 	if len(filesnames) <= 16 {
-		return createDirectory(filesnames)
+		return CreateDirectory(filesnames)
 
 	} else if len(filesnames) > 16 && len(filesnames) <= (32*16) {
-		return createBigDirectory(filesnames)
+		return CreateBigDirectory(filesnames)
 
 	} else {
+
 		fmt.Println("Error : ", filesnames, " -> too many files !!!")
 		return Node{}
 	}
