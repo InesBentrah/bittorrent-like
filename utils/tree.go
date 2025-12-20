@@ -8,8 +8,7 @@ import (
 )
 
 func getHashOfNode(node Node) [32]byte {
-	buf := append([]byte{byte(node.Type)}, node.Content...)
-	return sha256.Sum256(buf)
+	return sha256.Sum256(node.Content)
 }
 
 func getContentFile(file *os.File, index int64) []byte {
@@ -19,6 +18,10 @@ func getContentFile(file *os.File, index int64) []byte {
 	if err != nil && err != io.EOF {
 		fmt.Println("Error while reading the file %s : ", file.Name(), err)
 		return nil
+	}
+
+	if debug {
+		fmt.Println("Size of chunk : ", size)
 	}
 
 	return data[:size]
@@ -55,7 +58,7 @@ func createDirectory(filesnames []string) Node {
 		copy(nameFormatted, filename)
 
 		// Hache du noeud des fichiers
-		nodeHash := getHashOfNode(createTree(false, []string{filename}))
+		nodeHash := getHashOfNode(createNode(filename))
 
 		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
 		tmp = append(nameFormatted, nodeHash[:]...)
@@ -90,44 +93,37 @@ func createBigDirectory(filesnames []string) Node {
 	}
 }
 
-func createTree(folder bool, filesnames []string) Node {
-	if !folder {
-		file, err := os.Open(filesnames[0])
-		if err != nil {
-			fmt.Println("Error while opening the file %s : ", filesnames, err)
-			return Node{}
-		}
-		defer file.Close()
+func createNode(filename string) Node {
+	file, err := os.Open(filename)
+	if err != nil {
+		fmt.Println("Error while opening the file %s : ", filename, err)
+		return Node{}
+	}
+	defer file.Close()
 
-		info, _ := file.Stat()
-		if info.Size() <= 1024 {
-			return createChunk(file, 0)
+	info, _ := file.Stat()
+	if info.Size() <= 1024 {
+		return createChunk(file, 0)
 
-		} else if info.Size() <= (1024 * 32) {
-			return createBig(file, int(info.Size()))
-
-		} else {
-			fmt.Println("Error while opening the file %s : ", filesnames[0], " -> size too big !!!")
-			return Node{}
-		}
+	} else if info.Size() <= (1024 * 32) {
+		return createBig(file, int(info.Size()))
 
 	} else {
-		if len(filesnames) <= 16 {
-			return createDirectory(filesnames)
+		fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
+		return Node{}
+	}
+}
 
-		} else if len(filesnames) > 16 && len(filesnames) <= (32*16) {
-			return createBigDirectory(filesnames)
+func createTree(filesnames []string) Node {
+	if len(filesnames) <= 16 {
+		return createDirectory(filesnames)
 
-		} else {
-			fmt.Println("Error : ", filesnames, " -> too many files !!!")
-			return Node{}
-		}
+	} else if len(filesnames) > 16 && len(filesnames) <= (32*16) {
+		return createBigDirectory(filesnames)
+
+	} else {
+		fmt.Println("Error : ", filesnames, " -> too many files !!!")
+		return Node{}
 	}
 
-	/*
-		A essayer
-		func addNode(node Node, filesnames []string) {
-
-		}
-	*/
 }

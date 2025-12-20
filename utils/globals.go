@@ -42,3 +42,5 @@ type Peer struct {
 
 const Nbr_extensions = 0
 const ServeurAddress = "https://jch.irif.fr:8443"
+
+const debug = false
