@@ -469,7 +469,8 @@ func SendRootRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) string {
 	}
 }
 
-func SendDatumRequest(con net.Conn, hash string) []byte {
+// PAS DE SIGNATURE DATUM
+func SendDatumRequest(con net.Conn, hash string, destPublicKey *ecdsa.PublicKey) []byte {
 
 	// Doit vérifier si le hashRq=hashReply mais aussi
 	// si le h(data)=hashReply
@@ -520,7 +521,6 @@ func SendDatumRequest(con net.Conn, hash string) []byte {
 			}
 
 			if (typemsg == 132 || typemsg == 133) && SameID(buffer[0:4], id) {
-
 				log.Printf("SENDROOT : SAME IDRequest")
 				hashReply := buffer[7 : 7+32]
 				if string(hashReply) == hash {
@@ -530,24 +530,33 @@ func SendDatumRequest(con net.Conn, hash string) []byte {
 					return nil
 				}
 				length := binary.BigEndian.Uint16(buffer[5:7])
-				fmt.Println(length)
-				data := buffer[7+32+1 : 7+length-64]
 
-				fmt.Println(len(data))
-				data1024 := make([]byte, 1024)
-				copy(data1024, data)
-				hashdata := sha256.Sum256(data1024)
-				fmt.Println("HashReplY ", hashReply)
-				fmt.Println("Hash(data) ", hashdata)
-				for i := range 32 {
-					if hashdata[i] != hash[i] {
+				if typemsg == 132 {
+					fmt.Println("len body", length)
+					data := buffer[7+32 : 7+length]
+					fmt.Println("data : ", data)
+					fmt.Println("data len :", len(data))
+					hashdata := sha256.Sum256(data)
+					fmt.Println("HashReplY ", hashReply)
+					fmt.Println("Hash(data) ", hashdata)
+					if !bytes.Equal(hashdata[:], hashReply) {
 						log.Println("hash(DATA) != hashReply")
 						return nil
 					}
-				}
-				log.Println("h(data)==hashReply")
 
-				return data
+					log.Println("h(data)==hashReply")
+					return data
+
+				} else {
+					log.Println("NODATUM")
+					if !utils.VerifySignature(buffer[7+length:n], destPublicKey, buffer[:7+length]) {
+						log.Println("NOT SAME SIGNATURE ")
+						return nil
+					}
+					log.Println("SAME SIGNATURE")
+					return []byte{0}
+				}
+
 			}
 
 		}
@@ -585,29 +594,39 @@ func main() {
 	}
 	fmt.Println("len of rootHash", len(hashroot))
 
-	data := SendDatumRequest(con, hashroot)
+	data := SendDatumRequest(con, hashroot, serverPublicKey)
 	if data == nil {
 		log.Fatal("Error dans SEND DATUMREQUEST l588")
 	}
-	fmt.Println("Type of node ", data[0])
-	typeNode := data[0]
-	data = data[1:]
-	var tabfiles [][]byte
 
-	if typeNode == 1 {
-		count := 0
-		for {
-			tabfiles = append(tabfiles, data[count:count+64])
-			count += 64
-			if count == len(data) {
-				break
+	var tabfiles [][]byte
+	if len(data) > 1 {
+
+		fmt.Println("Type of node ", data[0])
+		typeNode := data[0]
+		data = data[1:]
+
+		if typeNode == 1 {
+			count := 0
+			for {
+				tabfiles = append(tabfiles, data[count:count+64])
+				count += 64
+				if count == len(data) {
+					break
+				}
+
+			}
+			for i, item := range tabfiles {
+				fmt.Println(i, "filename : ", string(item[:32]), "hash", string(item[32:]))
 			}
 
 		}
-		for i, item := range tabfiles {
-			fmt.Println(i, "filename : ", string(item[:32]), "hash", string(item[32:]))
-		}
 
+	}
+
+	data = SendDatumRequest(con, string(tabfiles[0][32:]), serverPublicKey)
+	if data[0] == 0 {
+		fmt.Println(string(data[1:]))
 	}
 
 	/// IL FAUT IMPLEMENTER LE SERVEUR UDP
