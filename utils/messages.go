@@ -29,9 +29,8 @@ func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) 
 
 }
 
-func GetRoot(id uint32, reply bool, hash string) []byte {
-	l := len(hash)
-	msg := make([]byte, 4+1+2+l)
+func GetRoot(id uint32, reply bool) []byte {
+	msg := make([]byte, 4+1+2+32)
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
@@ -40,8 +39,7 @@ func GetRoot(id uint32, reply bool, hash string) []byte {
 		msg[4] = uint8(RootRequest)
 	}
 
-	binary.BigEndian.PutUint16(msg[5:7], uint16(l))
-	copy(msg[7:], hash)
+	binary.BigEndian.PutUint16(msg[5:7], uint16(32))
 
 	return msg
 }

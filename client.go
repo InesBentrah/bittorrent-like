@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -25,8 +26,9 @@ var RTTseuil int = 30
 var username string
 
 var serverName = "jch.irif.fr"
-var addr *net.UDPAddr = nil
-var addrServeur *net.UDPAddr = nil
+var addrLocal *net.Addr = nil
+var addrRemote *net.Addr = nil
+var addrServeur *net.Addr = nil
 
 func getRequest(url string) []byte {
 	resp, err := http.Get(url)
@@ -82,10 +84,11 @@ func subscribe(name string) bool {
 
 	resp, err := client.Do(request)
 	fmt.Println("code de reponse", resp.StatusCode)
-	if err != nil {
+	if err != nil || (resp.StatusCode != 200 && resp.StatusCode != 204) {
 		fmt.Println("Error while trying to subscribe : ", err)
 		return false
 	}
+
 	defer resp.Body.Close()
 	expirationtimeRegisterS = time.Now().Add(30 * time.Minute)
 
@@ -306,7 +309,7 @@ func KeepAlive(con net.Conn) {
 	time.Sleep(4 * time.Minute)
 }
 
-func HandShake(peerName string) (bool, net.Conn) {
+func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 
 	//GET Server adresses
 	peerAddress := GetPeerAdresses(peerName)
@@ -315,7 +318,7 @@ func HandShake(peerName string) (bool, net.Conn) {
 	}
 	if len(peerAddress) <= 1 {
 		log.Println(peerName + ": " + "hasn't register adresses")
-		return false, &net.UDPConn{}
+		return false, &net.UDPConn{}, nil
 	}
 
 	// TO CREATE A CONNECTED SOCKET
@@ -337,7 +340,7 @@ func HandShake(peerName string) (bool, net.Conn) {
 	for _, item := range peerAddress {
 		if item == "" {
 			log.Println(peerName + " adresses : NO ONE IS reacheable ")
-			return false, &net.UDPConn{}
+			return false, &net.UDPConn{}, peerPublicKey
 		}
 		con, err = net.Dial("udp", item)
 		if err != nil {
@@ -368,7 +371,7 @@ func HandShake(peerName string) (bool, net.Conn) {
 				}
 				cpt = cpt - 1
 			} else if buffer == nil {
-				return false, &net.UDPConn{}
+				return false, &net.UDPConn{}, peerPublicKey
 			} else {
 				break
 			}
@@ -388,11 +391,10 @@ func HandShake(peerName string) (bool, net.Conn) {
 		if addresses != nil {
 			if len(addresses) > 1 {
 				fmt.Println(len(addresses), addresses[0])
-				addr, err = net.ResolveUDPAddr("udp", addresses[0])
 				if err != nil {
-					return false, &net.UDPConn{}
+					return false, &net.UDPConn{}, peerPublicKey
 				}
-				return true, con
+				return true, con, peerPublicKey
 			} else {
 				continue
 			}
@@ -400,6 +402,158 @@ func HandShake(peerName string) (bool, net.Conn) {
 		}
 
 	}
+}
+
+func SendRootRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) string {
+	var buffer []byte
+	RTT := RTTi
+	id := generenewID()
+	for {
+		RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false)
+		n, err := con.Write(RootRq)
+		if err != nil {
+			log.Println("connexion ", err)
+			return ""
+		}
+		log.Println("SendPingRequest : n envoyé :", n, "& n to send :", len(RootRq))
+
+		// Wait for Reply
+		for {
+			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			buffer = make([]byte, 1024)
+			n, err = con.Read(buffer)
+
+			if err != nil {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					if RTT == RTTseuil {
+						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
+						return ""
+					} else {
+						RTT = RTT * 2
+						break
+					}
+				}
+
+			}
+			log.Println("n size receive :", n)
+
+			typemsg := uint8(buffer[4])
+			if typemsg < 128 {
+
+				if HandleRequest(typemsg, con, buffer) == -1 {
+					log.Fatal("SENDROOT HandleRequest ")
+				}
+				continue
+
+			}
+			if typemsg == 129 {
+				log.Fatal(string(buffer[7:]))
+			}
+
+			if typemsg == 131 && SameID(buffer[0:4], id) {
+
+				log.Printf("SENDROOT : SAME IDRequest")
+				length := binary.BigEndian.Uint16(buffer[5:7])
+				if !utils.VerifySignature(buffer[7+length:n], destPublicKey, buffer[:7+length]) {
+					log.Println("NOT SAME SIGNATURE")
+					return ""
+				}
+				log.Println("Same signature")
+				hashroot := string(buffer[7 : 7+length])
+				log.Println("hashRoot receive ", hashroot)
+				return hashroot
+			}
+
+		}
+
+	}
+}
+
+func SendDatumRequest(con net.Conn, hash string) []byte {
+
+	// Doit vérifier si le hashRq=hashReply mais aussi
+	// si le h(data)=hashReply
+
+	var buffer []byte
+	RTT := RTTi
+	id := generenewID()
+	for {
+		RootRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, hash, nil)
+		n, err := con.Write(RootRq)
+		if err != nil {
+			log.Println("connexion ", err)
+			return nil
+		}
+		log.Println("SendDatumRequest : n envoyé :", n, "& n to send :", len(RootRq))
+
+		// Wait for Reply
+		for {
+			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			buffer = make([]byte, 1024)
+			n, err = con.Read(buffer)
+
+			if err != nil {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					if RTT == RTTseuil {
+						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
+						return nil
+					} else {
+						RTT = RTT * 2
+						break
+					}
+				}
+
+			}
+			log.Println("n size receive :", n)
+
+			typemsg := uint8(buffer[4])
+			if typemsg < 128 {
+
+				if HandleRequest(typemsg, con, buffer) == -1 {
+					log.Fatal("SENDROOT HandleRequest ")
+				}
+				continue
+
+			}
+			if typemsg == 129 {
+				log.Fatal(string(buffer[7:]))
+			}
+
+			if (typemsg == 132 || typemsg == 133) && SameID(buffer[0:4], id) {
+
+				log.Printf("SENDROOT : SAME IDRequest")
+				hashReply := buffer[7 : 7+32]
+				if string(hashReply) == hash {
+					log.Println("SAME HASH in REQ AND REPLY")
+				} else {
+					log.Println("NOT SAME HASH ")
+					return nil
+				}
+				length := binary.BigEndian.Uint16(buffer[5:7])
+				fmt.Println(length)
+				data := buffer[7+32+1 : 7+length-64]
+
+				fmt.Println(len(data))
+				data1024 := make([]byte, 1024)
+				copy(data1024, data)
+				hashdata := sha256.Sum256(data1024)
+				fmt.Println("HashReplY ", hashReply)
+				fmt.Println("Hash(data) ", hashdata)
+				for i := range 32 {
+					if hashdata[i] != hash[i] {
+						log.Println("hash(DATA) != hashReply")
+						return nil
+					}
+				}
+				log.Println("h(data)==hashReply")
+
+				return data
+			}
+
+		}
+
+	}
+
 }
 func main() {
 
@@ -419,9 +573,41 @@ func main() {
 	}
 
 	//Hanshake avec le serveur
-	ok, con := HandShake(serverName)
+	ok, con, serverPublicKey := HandShake(serverName)
+	//addrLocal = con.LocalAddr()
 	if !ok {
 		log.Fatal("Can't reach server")
+	}
+
+	hashroot := SendRootRequest(con, serverPublicKey)
+	if hashroot == "" {
+		log.Fatal("Can't have the root")
+	}
+	fmt.Println("len of rootHash", len(hashroot))
+
+	data := SendDatumRequest(con, hashroot)
+	if data == nil {
+		log.Fatal("Error dans SEND DATUMREQUEST l588")
+	}
+	fmt.Println("Type of node ", data[0])
+	typeNode := data[0]
+	data = data[1:]
+	var tabfiles [][]byte
+
+	if typeNode == 1 {
+		count := 0
+		for {
+			tabfiles = append(tabfiles, data[count:count+64])
+			count += 64
+			if count == len(data) {
+				break
+			}
+
+		}
+		for i, item := range tabfiles {
+			fmt.Println(i, "filename : ", string(item[:32]), "hash", string(item[32:]))
+		}
+
 	}
 
 	/// IL FAUT IMPLEMENTER LE SERVEUR UDP
@@ -433,57 +619,5 @@ func main() {
 	}
 	fmt.Println("Give the number of the peer you want to connect")
 	scan.Scan()*/
-	conn, err := net.ListenUDP("udp", addr)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer conn.Close()
-	var buffer []byte
-	RTT := RTTi
-	id := generenewID()
-	for {
-		RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false, "")
-		n, err := con.Write(RootRq)
-		if err != nil {
-			log.Fatal("connexion ", err)
-		}
-		log.Println("SendPingRequest : n envoyé :", n, "& n to send :", len(RootRq))
-
-		// Wait for Reply
-		for {
-			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
-			buffer = make([]byte, 1024)
-			n, err = con.Read(buffer)
-			if err != nil {
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-					if RTT == RTTseuil {
-						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
-						return
-					} else {
-						RTT = RTT * 2
-						break
-					}
-				}
-
-			}
-
-			typemsg := uint8(buffer[4])
-			if typemsg < 128 {
-
-				if HandleRequest(typemsg, con, buffer) == -1 {
-					log.Fatal("SENDROOT HandleRequest ")
-				}
-
-			}
-
-			if typemsg == 131 && SameID(buffer[0:4], id) {
-				log.Printf("SENDROOT : SAME IDRequest")
-				return
-				// si ce n'est pas le meme id
-			}
-
-		}
-
-	}
 
 }

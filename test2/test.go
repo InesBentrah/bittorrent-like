@@ -25,4 +25,8 @@ func main() {
 	}
 	fmt.Println(number)
 
+	for i := range 30 {
+		fmt.Println(i)
+	}
+
 }
