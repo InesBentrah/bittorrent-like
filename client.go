@@ -83,14 +83,13 @@ func subscribe(name string) bool {
 	}
 
 	resp, err := client.Do(request)
-	fmt.Println("code de reponse", resp.StatusCode)
 	if err != nil || (resp.StatusCode != 200 && resp.StatusCode != 204) {
 		fmt.Println("Error while trying to subscribe : ", err)
 		return false
 	}
+	fmt.Println("code de reponse", resp.StatusCode)
 
 	defer resp.Body.Close()
-	expirationtimeRegisterS = time.Now().Add(30 * time.Minute)
 
 	return true
 }
@@ -123,30 +122,30 @@ func readAMsg(con net.Conn) []byte {
 
 }
 
-func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
+func SendRequest(con net.Conn, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, request []byte) []byte {
+
 	var buffer []byte
 	RTT := RTTi
-	id := generenewID()
+
 	for {
-		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, username, privateKey)
-		n, err := con.Write(helloRq)
+		n, err := con.Write(request)
 		if err != nil {
 			log.Println("connexion ", err)
-			return false
+			return nil
 		}
-		log.Println("SendHelloRequest : n envoyé :", n, "& n to send :", len(helloRq))
+		log.Println("SendRequest : n envoyé :", n, "& n to send :", len(request))
 
 		// Wait for HelloReply
 		for {
 			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
 			buffer = make([]byte, 1024)
 			n, err = con.Read(buffer)
-			log.Println("SendHelloRequest : length read :", n)
+			log.Println("SendRequest : length read :", n)
 			if err != nil {
 				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 					if RTT == RTTseuil {
-						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
-						return false
+						fmt.Println(" SendRequest : Reach to max waiting time of Reply")
+						return nil
 					} else {
 						RTT = RTT * 2
 						break
@@ -160,26 +159,70 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 
 				if HandleRequest(typemsg, con, buffer) == -1 {
 					log.Println("SendHelloRequest HandleRequest ")
-					return false
+					return nil
 				}
 
-			} else if typemsg == 130 { //HelloReply
-				fmt.Println(" SendHelloRequest : id recu", binary.BigEndian.Uint32(buffer[0:4]))
-				fmt.Println(" SendHelloRequest : id envoyé", binary.BigEndian.Uint32(id[0:4]))
+			} else if okreply(typemsg) {
+				// if it is the reply we want
+				// else ignore it
 
-				if SameID(buffer[0:4], id) {
-					log.Printf("SendHelloRequest : SAME IDRequest")
-					length := binary.BigEndian.Uint16(buffer[5:7])
-					signature := buffer[7+length : n]
-					// Si la signature différent ignorée le message
-					if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
-						continue
+				length := binary.BigEndian.Uint16(buffer[5:7])
+
+				switch typemsg {
+
+				// if HelloReply
+				case utils.HelloReply, utils.RootReply, utils.NatTraversalReply,
+					utils.NoDataReply:
+					fmt.Println(" SendRequest : id recu", binary.BigEndian.Uint32(buffer[0:4]))
+					fmt.Println(" SendRequest : id envoyé", binary.BigEndian.Uint32(request[0:4]))
+
+					if SameID(buffer[0:4], request[0:4]) {
+						log.Printf("SendHelloRequest : SAME IDRequest")
+						signature := buffer[7+length : n]
+						// Si la signature différent ignorée le message
+						if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+							continue
+						}
+						if typemsg == utils.RootReply {
+							return buffer[7 : 7+length]
+						} else {
+							return []byte{0}
+						}
 					}
-					return true
-					// si ce n'est pas le meme id
-				} else {
+				//PingReply
+				case utils.PingReply:
+					if SameID(buffer[0:4], request[0:4]) {
+						return buffer[7 : 7+length]
+					}
+				case utils.DataReply:
+					if SameID(buffer[0:4], request[0:4]) {
+						fmt.Println("len body", length)
+						data := buffer[7+32 : 7+length]
+						fmt.Println("data : ", data)
+						fmt.Println("data len :", len(data))
+						hashdata := sha256.Sum256(data)
+						fmt.Println("HashReplY ", buffer[7:7+32])
+						fmt.Println("Hash(data) ", hashdata)
+						if !bytes.Equal(hashdata[:], buffer[7:7+32]) {
+							log.Println("hash(DATA) != hashReply")
+							return nil
+						}
+
+						log.Println("h(data)==hashReply")
+						return data
+					}
+
+				case utils.ReplyError:
+					if SameID(buffer[0:4], request[0:4]) {
+						log.Println("Message Error", buffer[7+length:])
+					}
+					return []byte{0}
+
+				default:
+					log.Println("TypeMsg unknown")
 					continue
 				}
+
 			}
 
 		}
@@ -188,63 +231,58 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) bool {
 
 }
 
-func SendPingRequest(con net.Conn) bool {
-
-	var buffer []byte
-	RTT := RTTi
+func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) []byte {
 	id := generenewID()
-	for {
-		pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
-		n, err := con.Write(pingRq)
-		if err != nil {
-			log.Fatal("connexion ", err)
-			return false
-		}
-		log.Println("SendPingRequest : n envoyé :", n, "& n to send :", len(pingRq))
-
-		// Wait for Reply
-		for {
-			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
-			buffer = make([]byte, 1024)
-			n, err = con.Read(buffer)
-			if err != nil {
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-					if RTT == RTTseuil {
-						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
-						return false
-					} else {
-						RTT = RTT * 2
-						break
-					}
-				}
-
-			}
-
-			typemsg := uint8(buffer[4])
-			if typemsg < 128 {
-
-				if HandleRequest(typemsg, con, buffer) == -1 {
-					log.Fatal("SendHelloRequest HandleRequest ")
-				}
-
-			}
-
-			if typemsg == 128 && SameID(buffer[0:4], id) {
-				log.Printf("SendHelloRequest : SAME IDRequest")
-				return true
-				// si ce n'est pas le meme id
-			}
-
-		}
-
+	helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, username, privateKey)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.HelloReply
 	}
+	return SendRequest(con, destPublicKey, okreply, helloRq)
+
+}
+
+func SendPingRequest(con net.Conn) []byte {
+	id := generenewID()
+	pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	return SendRequest(con, nil, okreply, pingRq)
+
+}
+
+func SendRootRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) string {
+
+	id := generenewID()
+	RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.RootReply
+	}
+	return string(SendRequest(con, destPublicKey, okreply, RootRq))
+
+}
+
+// PAS DE SIGNATURE DATUM
+func SendDatumRequest(con net.Conn, hash string, destPublicKey *ecdsa.PublicKey) []byte {
+
+	// Doit vérifier si le hashRq=hashReply mais aussi
+	// si le h(data)=hashReply
+
+	okreply := func(codeReply uint8) bool {
+		return codeReply == 132 || codeReply == 133
+	}
+	id := generenewID()
+	DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, hash, nil)
+	return SendRequest(con, destPublicKey, okreply, DatumRq)
 
 }
 
 // Function returns -1 if error else the code of typeRequest
 func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 
-	if typemsg == 0 {
+	switch typemsg {
+	case 0:
 		log.Println("HANDLE PING REQUEST")
 		pingreply := utils.GetPing(
 			binary.BigEndian.Uint32(data[0:4]), true)
@@ -254,39 +292,38 @@ func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 			return -1
 		}
 
-		//HelloRquest
-	} else if typemsg == 1 {
+	//HelloRquest
 
-		// faut enregistrer le client dans une map
+	case 1:
+
 		log.Println("HANDLE HELLO REQUEST")
 
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(data[0:4]), true, username, privateKey)
 		n, err := con.Write(HelloReply)
-		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 		if err != nil {
 			log.Println(err)
 			return -1
 		}
-		return n
+		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 
-		//RootRequest
-	} else if typemsg == 2 {
+	//RootRequest
+	case 2:
 
-		//DatumRequest
-	} else if typemsg == 3 {
+	// DatumRequest
+	case 3:
 
-		// Unknow Request
-	} else {
-
+	default:
 		ErrorReply := utils.GetErrorReply(binary.BigEndian.Uint32(data[0:4]), "Message type unknown")
 		n, err := con.Write(ErrorReply)
-		log.Println("HandleRequest :ErrorReply n send ", n)
 		if err != nil {
 			log.Println(err)
 			return -1
 		}
 
+		log.Println("HandleRequest :ErrorReply n send ", n)
+
 	}
+
 	return int(typemsg)
 
 }
@@ -302,11 +339,15 @@ func SameID(id1 []byte, id2 []byte) bool {
 
 // Every 4 minute we send a pingRequest
 func KeepAlive(con net.Conn) {
-	if !SendPingRequest(con) {
-		log.Fatal("err SendPing")
+	for {
+		if SendPingRequest(con) == nil {
+			log.Fatal("err SendPing")
+
+		}
+		time.Sleep(4 * time.Minute)
 
 	}
-	time.Sleep(4 * time.Minute)
+
 }
 
 func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
@@ -346,7 +387,7 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 		if err != nil {
 			log.Fatal("Dial ")
 		} else {
-			if SendHelloRequest(con, peerPublicKey) {
+			if SendHelloRequest(con, peerPublicKey) != nil {
 				break
 			}
 		}
@@ -366,7 +407,7 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 
 			buffer = readAMsg(con)
 			if buffer == nil && cpt >= 0 {
-				if !(SendHelloRequest(con, peerPublicKey)) {
+				if SendHelloRequest(con, peerPublicKey) == nil {
 					log.Println("failed SendHelloRequest serv")
 				}
 				cpt = cpt - 1
@@ -404,166 +445,6 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 	}
 }
 
-func SendRootRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) string {
-	var buffer []byte
-	RTT := RTTi
-	id := generenewID()
-	for {
-		RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false)
-		n, err := con.Write(RootRq)
-		if err != nil {
-			log.Println("connexion ", err)
-			return ""
-		}
-		log.Println("SendPingRequest : n envoyé :", n, "& n to send :", len(RootRq))
-
-		// Wait for Reply
-		for {
-			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
-			buffer = make([]byte, 1024)
-			n, err = con.Read(buffer)
-
-			if err != nil {
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-					if RTT == RTTseuil {
-						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
-						return ""
-					} else {
-						RTT = RTT * 2
-						break
-					}
-				}
-
-			}
-			log.Println("n size receive :", n)
-
-			typemsg := uint8(buffer[4])
-			if typemsg < 128 {
-
-				if HandleRequest(typemsg, con, buffer) == -1 {
-					log.Fatal("SENDROOT HandleRequest ")
-				}
-				continue
-
-			}
-			if typemsg == 129 {
-				log.Fatal(string(buffer[7:]))
-			}
-
-			if typemsg == 131 && SameID(buffer[0:4], id) {
-
-				log.Printf("SENDROOT : SAME IDRequest")
-				length := binary.BigEndian.Uint16(buffer[5:7])
-				if !utils.VerifySignature(buffer[7+length:n], destPublicKey, buffer[:7+length]) {
-					log.Println("NOT SAME SIGNATURE")
-					return ""
-				}
-				log.Println("Same signature")
-				hashroot := string(buffer[7 : 7+length])
-				log.Println("hashRoot receive ", hashroot)
-				return hashroot
-			}
-
-		}
-
-	}
-}
-
-// PAS DE SIGNATURE DATUM
-func SendDatumRequest(con net.Conn, hash string, destPublicKey *ecdsa.PublicKey) []byte {
-
-	// Doit vérifier si le hashRq=hashReply mais aussi
-	// si le h(data)=hashReply
-
-	var buffer []byte
-	RTT := RTTi
-	id := generenewID()
-	for {
-		RootRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, hash, nil)
-		n, err := con.Write(RootRq)
-		if err != nil {
-			log.Println("connexion ", err)
-			return nil
-		}
-		log.Println("SendDatumRequest : n envoyé :", n, "& n to send :", len(RootRq))
-
-		// Wait for Reply
-		for {
-			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
-			buffer = make([]byte, 1024)
-			n, err = con.Read(buffer)
-
-			if err != nil {
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-					if RTT == RTTseuil {
-						fmt.Println(" SendHelloRequest : Reach to max waiting time of Reply")
-						return nil
-					} else {
-						RTT = RTT * 2
-						break
-					}
-				}
-
-			}
-			log.Println("n size receive :", n)
-
-			typemsg := uint8(buffer[4])
-			if typemsg < 128 {
-
-				if HandleRequest(typemsg, con, buffer) == -1 {
-					log.Fatal("SENDROOT HandleRequest ")
-				}
-				continue
-
-			}
-			if typemsg == 129 {
-				log.Fatal(string(buffer[7:]))
-			}
-
-			if (typemsg == 132 || typemsg == 133) && SameID(buffer[0:4], id) {
-				log.Printf("SENDROOT : SAME IDRequest")
-				hashReply := buffer[7 : 7+32]
-				if string(hashReply) == hash {
-					log.Println("SAME HASH in REQ AND REPLY")
-				} else {
-					log.Println("NOT SAME HASH ")
-					return nil
-				}
-				length := binary.BigEndian.Uint16(buffer[5:7])
-
-				if typemsg == 132 {
-					fmt.Println("len body", length)
-					data := buffer[7+32 : 7+length]
-					fmt.Println("data : ", data)
-					fmt.Println("data len :", len(data))
-					hashdata := sha256.Sum256(data)
-					fmt.Println("HashReplY ", hashReply)
-					fmt.Println("Hash(data) ", hashdata)
-					if !bytes.Equal(hashdata[:], hashReply) {
-						log.Println("hash(DATA) != hashReply")
-						return nil
-					}
-
-					log.Println("h(data)==hashReply")
-					return data
-
-				} else {
-					log.Println("NODATUM")
-					if !utils.VerifySignature(buffer[7+length:n], destPublicKey, buffer[:7+length]) {
-						log.Println("NOT SAME SIGNATURE ")
-						return nil
-					}
-					log.Println("SAME SIGNATURE")
-					return []byte{0}
-				}
-
-			}
-
-		}
-
-	}
-
-}
 func main() {
 
 	// boucle to enter a peername
@@ -574,6 +455,14 @@ func main() {
 		username = scan.Text()
 		fmt.Println("You enter name \"" + username + "\"")
 		if subscribe(username) {
+			go func() {
+				for {
+					fmt.Println("Avant Sleep")
+					time.Sleep(30 * time.Minute)
+					subscribe(username)
+				}
+			}()
+			fmt.Println("EN DEHORS DE GOROUTINE")
 			break
 		} else {
 			fmt.Println("The name has already used , try an another")
@@ -586,6 +475,8 @@ func main() {
 	//addrLocal = con.LocalAddr()
 	if !ok {
 		log.Fatal("Can't reach server")
+	} else {
+		go KeepAlive(con)
 	}
 
 	hashroot := SendRootRequest(con, serverPublicKey)
