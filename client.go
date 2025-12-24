@@ -30,6 +30,9 @@ var addrLocal *net.Addr = nil
 var addrRemote *net.Addr = nil
 var addrServeur *net.Addr = nil
 
+var server *utils.Peer = nil
+var PeersConnected map[string]utils.Peer = make(map[string]utils.Peer)
+
 func getRequest(url string) []byte {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -102,8 +105,11 @@ func generenewID() []byte {
 func readAMsg(con net.Conn) []byte {
 	RTT := RTTi
 	buffer := make([]byte, 1024)
+	var n int
+	var err error
 	for {
-		n, err := con.Read(buffer)
+		con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+		n, err = con.Read(buffer)
 		log.Println("length read :", n)
 		if err != nil && RTT == RTTseuil {
 			fmt.Println("Reach to max waiting time of Reply")
@@ -118,7 +124,7 @@ func readAMsg(con net.Conn) []byte {
 		}
 
 	}
-	return buffer
+	return buffer[:n]
 
 }
 
@@ -232,6 +238,8 @@ func SendRequest(con net.Conn, destPublicKey *ecdsa.PublicKey, okreply func(uint
 }
 
 func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) []byte {
+	log.Println("SEND HELLOREQUEST")
+
 	id := generenewID()
 	helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, username, privateKey)
 	okreply := func(codeReply uint8) bool {
@@ -242,6 +250,7 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) []byte {
 }
 
 func SendPingRequest(con net.Conn) []byte {
+	log.Println("SEND PINGREQUEST")
 	id := generenewID()
 	pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
 	okreply := func(codeReply uint8) bool {
@@ -280,7 +289,7 @@ func SendDatumRequest(con net.Conn, hash string, destPublicKey *ecdsa.PublicKey)
 
 // Function returns -1 if error else the code of typeRequest
 func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
-
+	log.Println("ID FOR THE REQUEST ", binary.BigEndian.Uint32(data[0:4]))
 	switch typemsg {
 	case 0:
 		log.Println("HANDLE PING REQUEST")
@@ -297,6 +306,22 @@ func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 	case 1:
 
 		log.Println("HANDLE HELLO REQUEST")
+		length := binary.BigEndian.Uint16(data[5:7])
+		sendername := data[7+4 : 7+length]
+
+		// GetPublicKey
+		key := GetCryptographickeys(string(sendername))
+		if key == nil {
+			fmt.Println("key nil", key)
+			log.Println("Can't have key of Server")
+			return -1
+		}
+		peerPublicKey := utils.ParsePublicKey(key)
+
+		if !utils.VerifySignature(data[7+length:], peerPublicKey, data[:7+length]) {
+			log.Println("HelloRequest : Signature not match")
+			return -1
+		}
 
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(data[0:4]), true, username, privateKey)
 		n, err := con.Write(HelloReply)
@@ -306,11 +331,23 @@ func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
 		}
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 
+		// meme id pour envoie ???
+		PeersConnected[string(sendername)] = utils.Peer{
+			Name:     string(sendername),
+			Key:      peerPublicKey,
+			Adresses: "",
+			Conn:     con,
+		}
+		// est ce que HelloRq est la meme id que avant
+		SendHelloRequest(con, peerPublicKey)
+
 	//RootRequest
 	case 2:
+		log.Println("HANDLE ROOT REQUEST")
 
 	// DatumRequest
 	case 3:
+		log.Println("HANDLE Datum REQUEST")
 
 	default:
 		ErrorReply := utils.GetErrorReply(binary.BigEndian.Uint32(data[0:4]), "Message type unknown")
@@ -339,12 +376,15 @@ func SameID(id1 []byte, id2 []byte) bool {
 
 // Every 4 minute we send a pingRequest
 func KeepAlive(con net.Conn) {
+
 	for {
+		log.Println("Send keepAlive")
 		if SendPingRequest(con) == nil {
-			log.Fatal("err SendPing")
+			time.Sleep(2 * time.Second)
+			continue
 
 		}
-		time.Sleep(4 * time.Minute)
+		time.Sleep(3 * time.Minute)
 
 	}
 
@@ -377,7 +417,7 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 	// Envoi HelloRequest. Comme on est en UDP ,
 	// une mécanisme de retransmission  est implémenté en backoff exponentielle
 	// Mais qu'il faut aussi mettre des mecanisme si on recoit d'autre requete lorsqu'on attends de recevoir le reply
-
+	var peerAddr string
 	for _, item := range peerAddress {
 		if item == "" {
 			log.Println(peerName + " adresses : NO ONE IS reacheable ")
@@ -388,7 +428,10 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 			log.Fatal("Dial ")
 		} else {
 			if SendHelloRequest(con, peerPublicKey) != nil {
+				peerAddr = item
 				break
+			} else {
+				con.Close()
 			}
 		}
 
@@ -421,9 +464,9 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 
 		typemsg := uint8(buffer[4])
 
-		HandleRequest(typemsg, con, buffer)
+		HandleRequest(typemsg, con, buffer[:])
 		if typemsg == 1 {
-			log.Println("HelloRquest handled")
+			log.Println("HANDSHAKE:HelloRquest handled")
 		} else {
 			continue
 		}
@@ -434,6 +477,13 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 				fmt.Println(len(addresses), addresses[0])
 				if err != nil {
 					return false, &net.UDPConn{}, peerPublicKey
+				}
+				//HandShake succed
+				PeersConnected[peerName] = utils.Peer{
+					Name:     peerName,
+					Key:      peerPublicKey,
+					Adresses: peerAddr,
+					Conn:     con,
 				}
 				return true, con, peerPublicKey
 			} else {
@@ -457,9 +507,10 @@ func main() {
 		if subscribe(username) {
 			go func() {
 				for {
-					fmt.Println("Avant Sleep")
-					time.Sleep(30 * time.Minute)
-					subscribe(username)
+					time.Sleep(10 * time.Minute)
+					if subscribe(username) {
+						fmt.Println("Succeed to ")
+					}
 				}
 			}()
 			fmt.Println("EN DEHORS DE GOROUTINE")
@@ -472,12 +523,14 @@ func main() {
 
 	//Hanshake avec le serveur
 	ok, con, serverPublicKey := HandShake(serverName)
-	//addrLocal = con.LocalAddr()
 	if !ok {
 		log.Fatal("Can't reach server")
 	} else {
+		fmt.Println("HANSHAKE SUCCEED")
 		go KeepAlive(con)
+		fmt.Println()
 	}
+	fmt.Println("src", con.LocalAddr(), "dest", con.RemoteAddr())
 
 	hashroot := SendRootRequest(con, serverPublicKey)
 	if hashroot == "" {
@@ -518,6 +571,19 @@ func main() {
 	data = SendDatumRequest(con, string(tabfiles[0][32:]), serverPublicKey)
 	if data[0] == 0 {
 		fmt.Println(string(data[1:]))
+	}
+
+	for {
+		time.Sleep(30 * time.Second)
+		list := GetPeersList()
+		log.Println()
+		for i, item := range list {
+			fmt.Println(i, item)
+		}
+		listadress := GetPeerAdresses(username)
+		for i, item := range listadress {
+			fmt.Println(i, item)
+		}
 	}
 
 	/// IL FAUT IMPLEMENTER LE SERVEUR UDP

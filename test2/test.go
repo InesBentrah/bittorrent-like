@@ -29,4 +29,11 @@ func main() {
 		fmt.Println(i)
 	}
 
+	list := make(map[string]int)
+	list["A"] = 1
+	list["B"] = 2
+	for i, item := range list {
+		fmt.Println(i, item)
+	}
+
 }

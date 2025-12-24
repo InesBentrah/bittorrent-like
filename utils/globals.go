@@ -1,6 +1,9 @@
 package utils
 
-import "crypto/ecdsa"
+import (
+	"crypto/ecdsa"
+	"net"
+)
 
 type ty int
 
@@ -37,7 +40,8 @@ type Node struct {
 type Peer struct {
 	Name     string
 	Key      *ecdsa.PublicKey
-	Adresses []byte
+	Adresses string
+	Conn     net.Conn
 }
 
 const Nbr_extensions = 0
