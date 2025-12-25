@@ -15,6 +15,7 @@ import (
 	"os"
 	"protocoles-internet/utils"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,6 +33,33 @@ var addrServeur *net.Addr = nil
 
 var server *utils.Peer = nil
 var PeersConnected map[string]utils.Peer = make(map[string]utils.Peer)
+var NameAddrConnect map[string]string = make(map[string]string)
+var muPeerC sync.Mutex
+
+func addPeerConnected(newpeer utils.Peer) {
+	muPeerC.Lock()
+	defer muPeerC.Unlock()
+	PeersConnected[newpeer.Adresse] = newpeer
+	NameAddrConnect[newpeer.Name] = newpeer.Adresse
+}
+
+func cleanPeerConnected() {
+	muPeerC.Lock()
+	defer muPeerC.Unlock()
+	listToclean := []utils.Peer{}
+	for _, item := range PeersConnected {
+		if item.ExpireTime.Before(time.Now()) {
+			listToclean = append(listToclean, item)
+		}
+	}
+
+	for _, item := range listToclean {
+		adr := item.Adresse
+		name := item.Name
+		delete(PeersConnected, adr)
+		delete(NameAddrConnect, name)
+	}
+}
 
 func getRequest(url string) []byte {
 	resp, err := http.Get(url)
@@ -102,51 +130,35 @@ func generenewID() []byte {
 	rand.Read(id)
 	return id
 }
-func readAMsg(con net.Conn) []byte {
-	RTT := RTTi
-	buffer := make([]byte, 1024)
-	var n int
-	var err error
-	for {
-		con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
-		n, err = con.Read(buffer)
-		log.Println("length read :", n)
-		if err != nil && RTT == RTTseuil {
-			fmt.Println("Reach to max waiting time of Reply")
-			log.Fatal("Hanshake failed")
-			return nil
-		} else if err != nil {
-			RTT = RTT * 2
-			continue
-		}
-		if err == nil {
-			break
-		}
 
-	}
-	return buffer[:n]
-
-}
-
-func SendRequest(con net.Conn, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, request []byte) []byte {
+func SendRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, request []byte) []byte {
 
 	var buffer []byte
 	RTT := RTTi
 
+	var n int
+	var err error
+	var senderAddr net.Addr
+	var destAddrUDP *net.UDPAddr
+
 	for {
-		n, err := con.Write(request)
+		destAddrUDP, err = net.ResolveUDPAddr("udp", destAddr)
+		if err != nil {
+			log.Println("netResolveUDPAddr", err)
+		}
+		n, err = conn.WriteTo(request, destAddrUDP)
 		if err != nil {
 			log.Println("connexion ", err)
 			return nil
 		}
 		log.Println("SendRequest : n envoyé :", n, "& n to send :", len(request))
 
-		// Wait for HelloReply
+		//Wait for a Reply
 		for {
-			con.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
+			conn.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
 			buffer = make([]byte, 1024)
-			n, err = con.Read(buffer)
-			log.Println("SendRequest : length read :", n)
+			n, senderAddr, err = conn.ReadFrom(buffer)
+			log.Println("receive a message from ", senderAddr)
 			if err != nil {
 				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 					if RTT == RTTseuil {
@@ -160,12 +172,13 @@ func SendRequest(con net.Conn, destPublicKey *ecdsa.PublicKey, okreply func(uint
 
 			}
 
+			//TO IMPLEMENT
+
 			typemsg := uint8(buffer[4])
 			if typemsg < 128 {
 
-				if HandleRequest(typemsg, con, buffer) == -1 {
-					log.Println("SendHelloRequest HandleRequest ")
-					return nil
+				if HandleRequest(conn, destAddr, buffer[:n]) == -1 {
+
 				}
 
 			} else if okreply(typemsg) {
@@ -237,7 +250,7 @@ func SendRequest(con net.Conn, destPublicKey *ecdsa.PublicKey, okreply func(uint
 
 }
 
-func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) []byte {
+func SendHelloRequest(con *net.UDPConn, destname string, destAddr string, destPublicKey *ecdsa.PublicKey) []byte {
 	log.Println("SEND HELLOREQUEST")
 
 	id := generenewID()
@@ -245,11 +258,13 @@ func SendHelloRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) []byte {
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.HelloReply
 	}
-	return SendRequest(con, destPublicKey, okreply, helloRq)
+	data := SendRequest(con, destAddr, destPublicKey, okreply, helloRq)
+
+	return data
 
 }
 
-func SendPingRequest(con net.Conn) []byte {
+func SendPingRequest(conn *net.UDPConn, destAddr string) []byte {
 	log.Println("SEND PINGREQUEST")
 	id := generenewID()
 	pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
@@ -257,23 +272,23 @@ func SendPingRequest(con net.Conn) []byte {
 		return codeReply == utils.PingReply
 	}
 
-	return SendRequest(con, nil, okreply, pingRq)
+	return SendRequest(conn, destAddr, nil, okreply, pingRq)
 
 }
 
-func SendRootRequest(con net.Conn, destPublicKey *ecdsa.PublicKey) string {
+func SendRootRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.PublicKey) string {
 
 	id := generenewID()
 	RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false)
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.RootReply
 	}
-	return string(SendRequest(con, destPublicKey, okreply, RootRq))
+	return string(SendRequest(conn, destAddr, destPublicKey, okreply, RootRq))
 
 }
 
 // PAS DE SIGNATURE DATUM
-func SendDatumRequest(con net.Conn, hash string, destPublicKey *ecdsa.PublicKey) []byte {
+func SendDatumRequest(conn *net.UDPConn, destAddr string, hash string, destPublicKey *ecdsa.PublicKey) []byte {
 
 	// Doit vérifier si le hashRq=hashReply mais aussi
 	// si le h(data)=hashReply
@@ -283,63 +298,82 @@ func SendDatumRequest(con net.Conn, hash string, destPublicKey *ecdsa.PublicKey)
 	}
 	id := generenewID()
 	DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, hash, nil)
-	return SendRequest(con, destPublicKey, okreply, DatumRq)
+	return SendRequest(conn, destAddr, destPublicKey, okreply, DatumRq)
 
 }
 
 // Function returns -1 if error else the code of typeRequest
-func HandleRequest(typemsg uint8, con net.Conn, data []byte) int {
-	log.Println("ID FOR THE REQUEST ", binary.BigEndian.Uint32(data[0:4]))
+func HandleRequest(con *net.UDPConn, senderAddr string, data []byte) int {
+	typemsg := data[4]
+
+	senderAddrUDP, err := net.ResolveUDPAddr("udp", senderAddr)
+	if err != nil {
+		log.Println("HandleRequest :ResolveUDPAddr", err)
+		return -1
+	}
 	switch typemsg {
 	case 0:
+
 		log.Println("HANDLE PING REQUEST")
 		pingreply := utils.GetPing(
 			binary.BigEndian.Uint32(data[0:4]), true)
-		n, err := con.Write(pingreply)
-		log.Println(" Read send len ", n)
+		n, err := con.WriteTo(pingreply, senderAddrUDP)
 		if err != nil {
+			log.Println(err)
 			return -1
 		}
+		log.Println(" WriteTo len ", n)
 
 	//HelloRquest
-
 	case 1:
 
 		log.Println("HANDLE HELLO REQUEST")
 		length := binary.BigEndian.Uint16(data[5:7])
 		sendername := data[7+4 : 7+length]
 
-		// GetPublicKey
 		key := GetCryptographickeys(string(sendername))
 		if key == nil {
 			fmt.Println("key nil", key)
 			log.Println("Can't have key of Server")
 			return -1
 		}
+
 		peerPublicKey := utils.ParsePublicKey(key)
 
+		// GetPublicKey of sender
+
+		// verify signature
 		if !utils.VerifySignature(data[7+length:], peerPublicKey, data[:7+length]) {
 			log.Println("HelloRequest : Signature not match")
 			return -1
 		}
 
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(data[0:4]), true, username, privateKey)
-		n, err := con.Write(HelloReply)
+		n, err := con.WriteTo(HelloReply, senderAddrUDP)
 		if err != nil {
 			log.Println(err)
 			return -1
 		}
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 
-		// meme id pour envoie ???
-		PeersConnected[string(sendername)] = utils.Peer{
-			Name:     string(sendername),
-			Key:      peerPublicKey,
-			Adresses: "",
-			Conn:     con,
+		// Reste à decider s'il faut envoyer un HelloRequest
+		// Pour finaliser le handshake.
+
+		_, ok := PeersConnected[senderAddr]
+
+		if !ok {
+
+			if SendHelloRequest(con, string(sendername), senderAddr, peerPublicKey) != nil {
+				newPeer :=
+					utils.Peer{
+						Name:       string(sendername),
+						Key:        peerPublicKey,
+						Adresse:    senderAddr,
+						ExpireTime: time.Now().Add(5 * time.Minute),
+					}
+				addPeerConnected(newPeer)
+			}
 		}
-		// est ce que HelloRq est la meme id que avant
-		SendHelloRequest(con, peerPublicKey)
 
 	//RootRequest
 	case 2:
@@ -374,14 +408,13 @@ func SameID(id1 []byte, id2 []byte) bool {
 	return true
 }
 
-// Every 4 minute we send a pingRequest
-func KeepAlive(con net.Conn) {
+// Every 3 minute we send a pingRequest
+func KeepAlive(conn *net.UDPConn, destAddr string) {
 
 	for {
 		log.Println("Send keepAlive")
-		if SendPingRequest(con) == nil {
-			time.Sleep(2 * time.Second)
-			continue
+		if SendPingRequest(conn, destAddr) == nil {
+			log.Println("Don't connect to ")
 
 		}
 		time.Sleep(3 * time.Minute)
@@ -390,7 +423,7 @@ func KeepAlive(con net.Conn) {
 
 }
 
-func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
+func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 	//GET Server adresses
 	peerAddress := GetPeerAdresses(peerName)
@@ -399,12 +432,8 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 	}
 	if len(peerAddress) <= 1 {
 		log.Println(peerName + ": " + "hasn't register adresses")
-		return false, &net.UDPConn{}, nil
+		return false, ""
 	}
-
-	// TO CREATE A CONNECTED SOCKET
-	var con net.Conn
-	var err error
 
 	// TO GET PUBLIC KEY
 	key := GetCryptographickeys(peerName)
@@ -421,73 +450,105 @@ func HandShake(peerName string) (bool, net.Conn, *ecdsa.PublicKey) {
 	for _, item := range peerAddress {
 		if item == "" {
 			log.Println(peerName + " adresses : NO ONE IS reacheable ")
-			return false, &net.UDPConn{}, peerPublicKey
-		}
-		con, err = net.Dial("udp", item)
-		if err != nil {
-			log.Fatal("Dial ")
+			return false, ""
 		} else {
-			if SendHelloRequest(con, peerPublicKey) != nil {
+			if SendHelloRequest(conn, peerName, item, peerPublicKey) != nil {
 				peerAddr = item
 				break
-			} else {
-				con.Close()
 			}
-		}
 
+		}
 	}
 
-	// HelloRequest de Serveur
-	//si buffer est ->
+	//  attendre le HelloRequest de Serveur
 	//  on recommence le helloRequest
 	// ( au bout de 3 fois si on n'a tjours pas recu HelloRequest
 	// alors on arrete le programme)
 
+	cpt := 3
+	buffer := make([]byte, 1024)
 	for {
-		cpt := 3
-		var buffer []byte
 		for {
+			conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			n, senderAddr, err := conn.ReadFrom(buffer)
+			if err != nil {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					if cpt <= 0 {
+						log.Println("HandShake 469 :", err)
+						return false, ""
+					} else {
+						cpt--
+						if SendHelloRequest(conn, peerName, peerAddr, peerPublicKey) != nil {
+							continue
+						} else {
+							log.Println("Hanshake 471 : sendHelloRquest Failled")
+							return false, ""
+						}
+					}
+				} else {
+					log.Println("HandShake 469 :", err)
+					return false, ""
 
-			buffer = readAMsg(con)
-			if buffer == nil && cpt >= 0 {
-				if SendHelloRequest(con, peerPublicKey) == nil {
-					log.Println("failed SendHelloRequest serv")
 				}
-				cpt = cpt - 1
-			} else if buffer == nil {
-				return false, &net.UDPConn{}, peerPublicKey
-			} else {
+
+			}
+			typemsg := buffer[4]
+			log.Println("HandShake l472 :receive ", n, "octets")
+			if senderAddr.String() == peerAddr && typemsg == 1 {
 				break
+			}
+			peer, ok := PeersConnected[senderAddr.String()]
+			if !ok {
+				log.Println("Receive a message of", senderAddr.String(), ":peer didn't connected")
+			} else {
+				peer.ExpireTime = time.Now().Add(5 * time.Minute)
+				if typemsg < 128 {
+					HandleRequest(conn, peer.Adresse, buffer[:n])
+				}
+
 			}
 
 		}
 
-		typemsg := uint8(buffer[4])
+		/// HANDLE HELLOREQUEST SEND BY PEER
+		length := binary.BigEndian.Uint16(buffer[5:7])
 
-		HandleRequest(typemsg, con, buffer[:])
-		if typemsg == 1 {
-			log.Println("HANDSHAKE:HelloRquest handled")
-		} else {
+		// verify signature
+		if !utils.VerifySignature(buffer[7+length:], peerPublicKey, buffer[:7+length]) {
+			log.Println("HelloRequest : Signature not match")
 			continue
 		}
+
+		peerUDPAddr, err := net.ResolveUDPAddr("udp", peerAddr)
+		if err != nil {
+			log.Println("Hanshake :", err)
+			return false, ""
+		}
+		HelloReply := utils.GetHello(binary.BigEndian.Uint32(buffer[0:4]), true, username, privateKey)
+		n, err := conn.WriteTo(HelloReply, peerUDPAddr)
+		if err != nil {
+			log.Println(err)
+			return false, ""
+		}
+		log.Println("HandShake : len(msg) send", n)
 		time.Sleep(1 * time.Second)
 		addresses := GetPeerAdresses(username)
 		if addresses != nil {
 			if len(addresses) > 1 {
 				fmt.Println(len(addresses), addresses[0])
-				if err != nil {
-					return false, &net.UDPConn{}, peerPublicKey
+				//HandShake succed alors ajout le peer a la liste peer connecté
+				newPeer := utils.Peer{
+					Name:       peerName,
+					Key:        peerPublicKey,
+					Adresse:    peerAddr,
+					ExpireTime: time.Now().Add(5 * time.Minute),
 				}
-				//HandShake succed
-				PeersConnected[peerName] = utils.Peer{
-					Name:     peerName,
-					Key:      peerPublicKey,
-					Adresses: peerAddr,
-					Conn:     con,
-				}
-				return true, con, peerPublicKey
+				addPeerConnected(newPeer)
+
+				return true, peerAddr
 			} else {
-				continue
+				log.Println("Adresse hasn't add succefully")
+				return false, ""
 			}
 
 		}
@@ -509,11 +570,10 @@ func main() {
 				for {
 					time.Sleep(10 * time.Minute)
 					if subscribe(username) {
-						fmt.Println("Succeed to ")
+						fmt.Println("Succeed to publish key")
 					}
 				}
 			}()
-			fmt.Println("EN DEHORS DE GOROUTINE")
 			break
 		} else {
 			fmt.Println("The name has already used , try an another")
@@ -521,79 +581,108 @@ func main() {
 
 	}
 
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
+	if err != nil {
+		log.Fatal("After ListenUDP", err)
+	}
+	fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+
 	//Hanshake avec le serveur
-	ok, con, serverPublicKey := HandShake(serverName)
+	ok, peerAddr := HandShake(serverName, conn)
 	if !ok {
 		log.Fatal("Can't reach server")
 	} else {
 		fmt.Println("HANSHAKE SUCCEED")
-		go KeepAlive(con)
-		fmt.Println()
-	}
-	fmt.Println("src", con.LocalAddr(), "dest", con.RemoteAddr())
-
-	hashroot := SendRootRequest(con, serverPublicKey)
-	if hashroot == "" {
-		log.Fatal("Can't have the root")
-	}
-	fmt.Println("len of rootHash", len(hashroot))
-
-	data := SendDatumRequest(con, hashroot, serverPublicKey)
-	if data == nil {
-		log.Fatal("Error dans SEND DATUMREQUEST l588")
+		go KeepAlive(conn, peerAddr)
 	}
 
-	var tabfiles [][]byte
-	if len(data) > 1 {
+	//* thread pour clean les peer non connecter
 
-		fmt.Println("Type of node ", data[0])
-		typeNode := data[0]
-		data = data[1:]
+	go func() {
+		time.Sleep(1 * time.Minute)
+		cleanPeerConnected()
+	}()
 
-		if typeNode == 1 {
-			count := 0
-			for {
-				tabfiles = append(tabfiles, data[count:count+64])
-				count += 64
-				if count == len(data) {
-					break
+	buffer := make([]byte, 1024)
+	for {
+		n, senderAddr, err := conn.ReadFrom(buffer)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Println(n, "octets receive from ", senderAddr)
+		peer, ok := PeersConnected[senderAddr.String()]
+		if ok {
+			peer.ExpireTime = time.Now().Add(5 * time.Minute)
+			typemsg := buffer[4]
+			if typemsg < 128 {
+				HandleRequest(conn, senderAddr.String(), buffer)
+
+			}
+		}
+		peers := GetPeersList()
+		fmt.Println("Below is all your peer : select the number of peer if you want to connect")
+
+	}
+
+	/*
+
+			hashroot := SendRootRequest(conn, peerAddr, )
+			if hashroot == "" {
+				log.Fatal("Can't have the root")
+			}
+			fmt.Println("len of rootHash", len(hashroot))
+
+			data := SendDatumRequest(conn, hashroot, serverPublicKey)
+			if data == nil {
+				log.Fatal("Error dans SEND DATUMREQUEST l588")
+			}
+
+			var tabfiles [][]byte
+			if len(data) > 1 {
+
+				fmt.Println("Type of node ", data[0])
+				typeNode := data[0]
+				data = data[1:]
+
+				if typeNode == 1 {
+					count := 0
+					for {
+						tabfiles = append(tabfiles, data[count:count+64])
+						count += 64
+						if count == len(data) {
+							break
+						}
+
+					}
+					for i, item := range tabfiles {
+						fmt.Println(i, "filename : ", string(item[:32]), "hash", string(item[32:]))
+					}
+
 				}
 
 			}
-			for i, item := range tabfiles {
-				fmt.Println(i, "filename : ", string(item[:32]), "hash", string(item[32:]))
+
+			data = SendDatumRequest(conn, string(tabfiles[0][32:]), serverPublicKey)
+			if data[0] == 0 {
+				fmt.Println(string(data[1:]))
 			}
 
+
+		for {
+
+
+				time.Sleep(30 * time.Second)
+				list := GetPeersList()
+				log.Println()
+				for i, item := range list {
+					fmt.Println(i, item)
+				}
+				listadress := GetPeerAdresses(username)
+				for i, item := range listadress {
+					fmt.Println(i, item)
+				}
 		}
 
-	}
-
-	data = SendDatumRequest(con, string(tabfiles[0][32:]), serverPublicKey)
-	if data[0] == 0 {
-		fmt.Println(string(data[1:]))
-	}
-
-	for {
-		time.Sleep(30 * time.Second)
-		list := GetPeersList()
-		log.Println()
-		for i, item := range list {
-			fmt.Println(i, item)
-		}
-		listadress := GetPeerAdresses(username)
-		for i, item := range listadress {
-			fmt.Println(i, item)
-		}
-	}
-
-	/// IL FAUT IMPLEMENTER LE SERVEUR UDP
-
-	/*peers := GetPeersList()
-	fmt.Println("Follow is all the peer you can connect ")
-	for i, item := range peers {
-		fmt.Println(i, ":", item)
-	}
-	fmt.Println("Give the number of the peer you want to connect")
-	scan.Scan()*/
+	*/
 
 }

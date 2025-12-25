@@ -2,7 +2,8 @@ package utils
 
 import (
 	"crypto/ecdsa"
-	"net"
+	"sync"
+	"time"
 )
 
 type ty int
@@ -38,10 +39,20 @@ type Node struct {
 }
 
 type Peer struct {
-	Name     string
-	Key      *ecdsa.PublicKey
-	Adresses string
-	Conn     net.Conn
+	Name       string
+	Key        *ecdsa.PublicKey
+	Adresse    string
+	ExpireTime time.Time
+}
+
+const FenetreSize = 4
+
+type Fenetre struct {
+	Rindex       int
+	Windex       int
+	IDWaitRepply []uint32
+	chanels      [](chan int)
+	mu           sync.Mutex
 }
 
 const Nbr_extensions = 0
