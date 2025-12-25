@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"protocoles-internet/utils"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,8 @@ var server *utils.Peer = nil
 var PeersConnected map[string]utils.Peer = make(map[string]utils.Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 var muPeerC sync.Mutex
+
+var muConn sync.Mutex
 
 func addPeerConnected(newpeer utils.Peer) {
 	muPeerC.Lock()
@@ -59,6 +62,22 @@ func cleanPeerConnected() {
 		delete(PeersConnected, adr)
 		delete(NameAddrConnect, name)
 	}
+}
+
+func WriteToMux(conn *net.UDPConn, destaddr *net.UDPAddr, data []byte) (int, error) {
+	muConn.Lock()
+	defer muConn.Unlock()
+
+	return conn.WriteTo(data, destaddr)
+
+}
+
+func ReadToMux(conn *net.UDPConn, data []byte) (int, net.Addr, error) {
+
+	muConn.Lock()
+	defer muConn.Unlock()
+	return conn.ReadFrom(data)
+
 }
 
 func getRequest(url string) []byte {
@@ -146,7 +165,7 @@ func SendRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.Public
 		if err != nil {
 			log.Println("netResolveUDPAddr", err)
 		}
-		n, err = conn.WriteTo(request, destAddrUDP)
+		n, err = WriteToMux(conn, destAddrUDP, request)
 		if err != nil {
 			log.Println("connexion ", err)
 			return nil
@@ -157,7 +176,7 @@ func SendRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.Public
 		for {
 			conn.SetReadDeadline(time.Now().Add(time.Duration(RTT) * time.Second))
 			buffer = make([]byte, 1024)
-			n, senderAddr, err = conn.ReadFrom(buffer)
+			n, senderAddr, err = ReadToMux(conn, buffer)
 			log.Println("receive a message from ", senderAddr)
 			if err != nil {
 				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
@@ -303,7 +322,7 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash string, destPubli
 }
 
 // Function returns -1 if error else the code of typeRequest
-func HandleRequest(con *net.UDPConn, senderAddr string, data []byte) int {
+func HandleRequest(conn *net.UDPConn, senderAddr string, data []byte) int {
 	typemsg := data[4]
 
 	senderAddrUDP, err := net.ResolveUDPAddr("udp", senderAddr)
@@ -317,7 +336,7 @@ func HandleRequest(con *net.UDPConn, senderAddr string, data []byte) int {
 		log.Println("HANDLE PING REQUEST")
 		pingreply := utils.GetPing(
 			binary.BigEndian.Uint32(data[0:4]), true)
-		n, err := con.WriteTo(pingreply, senderAddrUDP)
+		n, err := WriteToMux(conn, senderAddrUDP, pingreply)
 		if err != nil {
 			log.Println(err)
 			return -1
@@ -349,7 +368,7 @@ func HandleRequest(con *net.UDPConn, senderAddr string, data []byte) int {
 		}
 
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(data[0:4]), true, username, privateKey)
-		n, err := con.WriteTo(HelloReply, senderAddrUDP)
+		n, err := WriteToMux(conn, senderAddrUDP, HelloReply)
 		if err != nil {
 			log.Println(err)
 			return -1
@@ -363,7 +382,7 @@ func HandleRequest(con *net.UDPConn, senderAddr string, data []byte) int {
 
 		if !ok {
 
-			if SendHelloRequest(con, string(sendername), senderAddr, peerPublicKey) != nil {
+			if SendHelloRequest(conn, string(sendername), senderAddr, peerPublicKey) != nil {
 				newPeer :=
 					utils.Peer{
 						Name:       string(sendername),
@@ -385,12 +404,11 @@ func HandleRequest(con *net.UDPConn, senderAddr string, data []byte) int {
 
 	default:
 		ErrorReply := utils.GetErrorReply(binary.BigEndian.Uint32(data[0:4]), "Message type unknown")
-		n, err := con.Write(ErrorReply)
+		n, err := WriteToMux(conn, senderAddrUDP, ErrorReply)
 		if err != nil {
 			log.Println(err)
 			return -1
 		}
-
 		log.Println("HandleRequest :ErrorReply n send ", n)
 
 	}
@@ -470,7 +488,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	for {
 		for {
 			conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-			n, senderAddr, err := conn.ReadFrom(buffer)
+			n, senderAddr, err := ReadToMux(conn, buffer)
 			if err != nil {
 				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 					if cpt <= 0 {
@@ -525,7 +543,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			return false, ""
 		}
 		HelloReply := utils.GetHello(binary.BigEndian.Uint32(buffer[0:4]), true, username, privateKey)
-		n, err := conn.WriteTo(HelloReply, peerUDPAddr)
+		n, err := WriteToMux(conn, peerUDPAddr, HelloReply)
 		if err != nil {
 			log.Println(err)
 			return false, ""
@@ -605,7 +623,8 @@ func main() {
 
 	buffer := make([]byte, 1024)
 	for {
-		n, senderAddr, err := conn.ReadFrom(buffer)
+		conn.SetReadDeadline(time.Time{})
+		n, senderAddr, err := ReadToMux(conn, buffer)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -620,7 +639,44 @@ func main() {
 			}
 		}
 		peers := GetPeersList()
-		fmt.Println("Below is all your peer : select the number of peer if you want to connect")
+		fmt.Println("Below is all your peer : enter the number of peer if you want to connect and start to get her files")
+		for i, item := range peers {
+			fmt.Println("(", i, "):", item)
+		}
+		size := len(peers) - 1
+		scan.Scan()
+		number, err := strconv.Atoi(scan.Text())
+		if err != nil {
+			log.Println(err)
+			continue
+		}
+		if number >= size || number < 0 {
+			log.Println("number invalide")
+			continue
+		}
+		peername := peers[number]
+		peeraddr, ok := NameAddrConnect[peername]
+		if !ok {
+			ok, addr := HandShake(peername, conn)
+			if !ok {
+				log.Println("Can't connect with ", peername, addr)
+				continue
+			} else {
+				peeraddr = addr
+			}
+		}
+		var peerConnect utils.Peer = PeersConnected[peeraddr]
+		for {
+			hashroot := SendRootRequest(conn, peeraddr, peerConnect.Key)
+			listDatum := SendDatumRequest(conn, peeraddr, hashroot, peerConnect.Key)
+			if len(listDatum) <= 1 {
+				log.Println("NO DATUM")
+			} else {
+				// decouper les chose en 32 octet chacun .
+
+			}
+
+		}
 
 	}
 
