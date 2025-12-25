@@ -35,5 +35,25 @@ func main() {
 	for i, item := range list {
 		fmt.Println(i, item)
 	}
+	value, ok := list["C"]
+	if !ok {
+		log.Println("Nexiste pas ")
+	} else {
+		log.Println("ESIXTE : ", value)
+	}
+	value, ok = list["A"]
+	if !ok {
+		log.Println("Nexiste pas ")
+	} else {
+		log.Println("ESIXTE : ", value)
+	}
+	delete(list, "A")
+
+	value, ok = list["A"]
+	if !ok {
+		log.Println("Nexiste pas ")
+	} else {
+		log.Println("ESIXTE : ", value)
+	}
 
 }
