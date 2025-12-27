@@ -2,6 +2,7 @@ package utils
 
 import (
 	"crypto/ecdsa"
+	"net"
 	"sync"
 	"time"
 )
@@ -39,23 +40,38 @@ type Node struct {
 }
 
 type Peer struct {
-	Name       string
-	Key        *ecdsa.PublicKey
-	Adresse    string
-	ExpireTime time.Time
+	Name           string
+	Key            *ecdsa.PublicKey
+	Adresse        string
+	ExpireTime     time.Time
+	sendHelloRq    bool
+	receiveHelloRq bool
+}
+
+type Datagramme struct {
+	SenderAddr net.Addr
+	Data       []byte
+	Size       int
+}
+
+type PaquetWToC struct {
+	Idrq     uint32
+	DestAddr string
+	Oksend   chan bool
 }
 
 const FenetreSize = 4
 
-type Fenetre struct {
-	Rindex       int
-	Windex       int
-	IDWaitRepply []uint32
-	chanels      [](chan int)
-	mu           sync.Mutex
-}
-
 const Nbr_extensions = 0
 const ServeurAddress = "https://jch.irif.fr:8443"
+const ServerName = "jch.irif.fr"
+
+const RTTi int = 2
+const RTTseuil int = 30
+
+var muPeerC sync.Mutex
+var PeersConnected map[string]Peer = make(map[string]Peer)
+var NameAddrConnect map[string]string = make(map[string]string)
 
 const TestTree = false
+const Debug = true

@@ -1,13 +1,19 @@
 package utils
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"math/big"
 )
+
+var key []byte /* à définir */
+var nonce []byte
 
 /* *** *** *** *** *** *** *** *** Cryptographie *** *** *** *** *** *** *** *** */
 func GeneratePrivateKey() *ecdsa.PrivateKey {
@@ -74,4 +80,48 @@ func VerifySignature(signature []byte, publicKey *ecdsa.PublicKey, data []byte) 
 	ok = ecdsa.Verify(publicKey, hashed[:], &r, &s)
 
 	return ok
+}
+
+func Encryption(datagram []byte) []byte {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		fmt.Println("Error while creating the cipher block : ", err)
+		return nil
+	}
+
+	aescgm, err := cipher.NewGCM(block)
+	if err != nil {
+		fmt.Println("Error while creating the cipher : ", err)
+		return nil
+	}
+
+	nonce = make([]byte, aescgm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		fmt.Println("Error while generating the nonce : ", err)
+		return nil
+	}
+
+	return aescgm.Seal(nil, nonce, datagram, nil)
+}
+
+func Decryption(encrypted []byte) []byte {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		fmt.Println("Error while creating the cipher block : ", err)
+		return nil
+	}
+
+	aescgm, err := cipher.NewGCM(block)
+	if err != nil {
+		fmt.Println("Error while creating the cipher : ", err)
+		return nil
+	}
+
+	data, err := aescgm.Open(nil, nonce, encrypted, nil)
+	if err != nil {
+		fmt.Println("Error while decrypting the message : the message is too short")
+		return nil
+	}
+
+	return data
 }

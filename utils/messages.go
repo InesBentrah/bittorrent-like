@@ -3,7 +3,6 @@ package utils
 import (
 	"crypto/ecdsa"
 	"encoding/binary"
-	"fmt"
 	"net"
 )
 
@@ -29,12 +28,13 @@ func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) 
 
 }
 
-func GetRoot(id uint32, reply bool) []byte {
+func GetRoot(id uint32, reply bool, data string) []byte {
 	msg := make([]byte, 4+1+2+32)
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
 		msg[4] = uint8(RootReply)
+		copy(msg[7:], data)
 	} else {
 		msg[4] = uint8(RootRequest)
 	}
@@ -139,15 +139,7 @@ func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
 	return append(msg, signature...)
 }
 
-func PrintHelloMsg(msg []byte, n int) {
-
-	fmt.Println("Data Codé")
-	fmt.Println("id ", binary.BigEndian.Uint32(msg[0:4]))
-	fmt.Println("code ", msg[4])
-	length := binary.BigEndian.Uint16(msg[5:7])
-	fmt.Println("length ", length, "taiile msg", len(msg))
-	fmt.Println("extension ", binary.BigEndian.Uint32(msg[7:11]))
-	fmt.Println("name :" + string(msg[11:11+length-4]))
-	fmt.Println("Signature : ", msg[11+length-4:n])
-
+func encryption(data []byte, privateKey *ecdsa.PrivateKey) []byte {
+	// La meilleure méthode askip : AES-GCM
+	return nil
 }

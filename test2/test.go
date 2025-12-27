@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"time"
 )
 
 func main() {
@@ -54,6 +55,31 @@ func main() {
 		log.Println("Nexiste pas ")
 	} else {
 		log.Println("ESIXTE : ", value)
+	}
+
+	ch := make(chan []byte, 3)
+	go func() {
+		t := []byte{1, 2, 3, 4}
+		ch <- t
+		t = []byte{1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7,
+			1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7}
+		ch <- t
+
+		t = []byte{1, 2, 3}
+		ch <- t
+
+	}()
+
+	fmt.Println(<-ch)
+	fmt.Println(<-ch)
+	fmt.Println(<-ch)
+
+	log.Println("time")
+	select {
+	case ms1 := <-ch:
+		log.Println("recu msg ", ms1)
+	case <-time.After(2 * time.Second):
+		log.Println("time out ")
 	}
 
 }

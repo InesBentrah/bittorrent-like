@@ -26,15 +26,16 @@ func Test1Chunk(t *testing.T) {
 	}
 	defer file1.Close()
 
-	fmt.Println("--- Test 1 (fichier bin de 1024o) --- Chunk ---")
+	info, _ := file1.Stat()
+
+	fmt.Println("--- Test 1 (binary file of 1024o) --- Chunk ---")
 	node := utils.CreateNode(files[0])
 	if utils.TestTree {
 		printNode(node)
 	}
-	fmt.Println()
 
-	if len(node.Content) != 1024 {
-		t.Errorf("Le contenu obtenu n'est pas de la bonne taille...")
+	if len(node.Content) != int(info.Size()) {
+		t.Errorf("Wrong size of the content...")
 	}
 }
 
@@ -46,16 +47,17 @@ func Test2Big(t *testing.T) {
 	}
 	defer file2.Close()
 
-	fmt.Println("--- Test 2 (fichier bin de 1028o) --- Big ---")
+	info, _ := file2.Stat()
+
+	fmt.Println("--- Test 2 (binary file of 1028o) --- Big ---")
 	node := utils.CreateNode(files[1])
 	if utils.TestTree {
 		printNode(node)
 	}
-	fmt.Println()
 
 	// Sachant que la taille est de 1028o et que chaque 1024 devient 32o après hachage...
-	if len(node.Content) != 64 {
-		t.Errorf("Le contenu obtenu n'est pas de la bonne taille...")
+	if len(node.Content) != ((int(info.Size())+1024-1)/1024)*32 {
+		t.Errorf("Wrong size of the content...")
 	}
 }
 
@@ -69,11 +71,10 @@ func Test3Hash(t *testing.T) {
 		printNode(tab2)
 	}
 
-	fmt.Println("--- Test 3 bis --- est ce que le hachage d'un Big est correct \\*v*/ ??? ---")
+	fmt.Println("--- Test 3 bis --- is the hash of a Big correct (*_*) ??? ---")
 	if !bytes.Equal(tab1.Content, tab2.Content) {
-		t.Errorf("Le hachage n'est pas correct...")
+		t.Errorf("Wrong hash...")
 	}
-	fmt.Println()
 }
 
 func Test4Chunk(t *testing.T) {
@@ -84,30 +85,30 @@ func Test4Chunk(t *testing.T) {
 	}
 	defer file3.Close()
 
-	fmt.Println("--- Test 4 (fichier bin de 1000o) --- Chunk ---")
+	info, _ := file3.Stat()
+
+	fmt.Println("--- Test 4 (binary file of 1000o) --- Chunk ---")
 	node := utils.CreateNode(files[2])
 	if utils.TestTree {
 		printNode(node)
 	}
-	fmt.Println()
 
-	if len(node.Content) != 1000 {
-		t.Errorf("Le contenu obtenu n'est pas de la bonne taille...")
+	if len(node.Content) != int(info.Size()) {
+		t.Errorf("Wrong size of content...")
 	}
 }
 
 func Test5Directory(t *testing.T) {
-	fmt.Println("--- Test 5 (dossier de 3 fichiers) --- Directory ---")
+	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
 	tree := utils.CreateTree(files)
 	if utils.TestTree {
 		printNode(tree)
 	}
-	fmt.Println()
 
 	var hashageContents = 32 * 4
 
 	if len(tree.Content) != (hashageContents * 2) {
-		t.Errorf("Le contenu obtenu n'est pas de la bonne taille...")
+		t.Errorf("Wrong size of the content...")
 	}
 }
 
@@ -121,15 +122,14 @@ func Test6HashDirectory(t *testing.T) {
 		printNode(tab4)
 	}
 
-	fmt.Println("--- Test 6 --- est ce que le hachage est correct \\*v*/ ??? ---")
+	fmt.Println("--- Test 6 --- is the hash correct (*_*) ??? ---")
 	if !bytes.Equal(tab3.Content, tab4.Content) {
-		t.Errorf("Le hachage n'est pas correct...")
+		t.Errorf("Wrong hash...")
 	}
-	fmt.Println()
 }
 
 func Test7Chunk(t *testing.T) {
-	file, err := os.Open("text1.txt")
+	file, err := os.Open(files[3])
 	if err != nil {
 		fmt.Printf("Error while opening the file %s : %v\n", files[3], err)
 		return
@@ -140,9 +140,37 @@ func Test7Chunk(t *testing.T) {
 	if utils.TestTree {
 		printNode(node)
 	}
-	fmt.Println()
 
-	if len(node.Content) != 894 {
-		t.Errorf("Le contenu obtenu n'est pas de la bonne taille...")
+	fmt.Println("--- Test 7 (file) --- Big ---")
+	if len(node.Content) != (32 * 4 * 2) {
+		t.Errorf("Wrong size of content...")
 	}
 }
+
+func Test8FindFic(t *testing.T) {
+	node := utils.CreateTree(files)
+	if utils.TestTree {
+		printNode(node)
+	}
+
+	res := utils.FindFic(node, node.Content)
+	for i, s := range res {
+		if s != files[i] {
+			t.Error("Not the name expected... x_x")
+		}
+	}
+}
+
+// Bon... Pas testable avec ce truc de testing.T donc faut avoir confiance...
+/*
+func Test9ChooseRoot(t *testing.T) {
+	node := utils.ChooseRoot()
+
+	expected := utils.CreateTree(files)
+	fmt.Println("--- Test 9 --- is the tree correct (*_*) ??? ---")
+
+	if !bytes.Equal(node.Content, expected.Content) {
+		t.Errorf("Wrong tree...")
+	}
+}
+*/

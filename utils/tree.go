@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -94,6 +96,12 @@ func CreateBigDirectory(filesnames []string) Node {
 
 func CreateNode(filename string) Node {
 	file, err := os.Open(filename)
+
+	if err == os.ErrNotExist {
+		fmt.Println("Error while opening the non existing file %s", filename)
+		return Node{}
+	}
+
 	if err != nil {
 		fmt.Println("Error while opening the file %s : ", filename, err)
 		return Node{}
@@ -126,4 +134,77 @@ func CreateTree(filesnames []string) Node {
 		return Node{}
 	}
 
+}
+
+func FindFic(node Node, hash []byte) []string {
+	var files []string = nil
+	filesData := 64
+
+	if node.Type == DIRECTORY {
+		for i := 0; i < len(node.Content); i += filesData {
+			hashFile := node.Content[i+32 : i+64]
+			nameFileBrut := node.Content[i : i+32]
+			nameFile := string(bytes.Trim(nameFileBrut, "\x00"))
+
+			if bytes.Equal(hash, hashFile) {
+				files = append(files, string(nameFile))
+			}
+		}
+
+	} else if node.Type == BIGDIRECTORY {
+		// *** TODO ***
+	} else {
+		fmt.Println("Euhhhh... Error while searching for this specific hash...")
+	}
+
+	return files
+}
+
+func ChooseRoot() Node {
+	scanner := bufio.NewScanner(os.Stdin)
+	var files []string
+	var file string
+	var reponse string
+
+	for {
+		fmt.Print("Enter the path of the file to add it to your root : ")
+		scanner.Scan()
+		file = scanner.Text()
+
+		if file != "" {
+			files = append(files, file)
+		}
+
+		fmt.Println()
+
+		for {
+			fmt.Print("Do you want to add more files ? (y/n)")
+			scanner.Scan()
+			reponse = scanner.Text()
+
+			if reponse == "y" || reponse == "n" {
+				break
+			}
+		}
+
+		if reponse == "n" {
+			break
+		}
+	}
+
+	return CreateTree(files)
+}
+
+func ContentFile(name string) []byte {
+	file, err := os.ReadFile(name)
+	if err == os.ErrNotExist {
+		fmt.Println("Error while opening the non existing file %s", name)
+		return nil
+	}
+	if err != nil {
+		fmt.Println("Error while opening the file %s : ", name, err)
+		return nil
+	}
+
+	return file
 }
