@@ -21,11 +21,9 @@ import (
 var privateKey *ecdsa.PrivateKey = utils.GeneratePrivateKey()
 var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 
-var expirationtimeRegisterS time.Time
-
 var addrLocal *net.Addr = nil
 var addrRemote *net.Addr = nil
-var addrServeur *net.Addr = nil
+var addrServeur net.Addr = nil
 
 var username string
 var root utils.Node
@@ -480,21 +478,24 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte) int {
 		muPWC.Lock()
 		okHanShake, ok := PeersWaitToConnect[string(sendername)]
 		muPWC.Unlock()
+
 		if ok {
 			okHanShake <- true
 			return int(typemsg)
 		}
 
-		if SendHelloRequest(conn, string(sendername), senderAddr.String(), peerPublicKey) != nil {
-			newPeer :=
-				utils.Peer{
-					Name:       string(sendername),
-					Key:        peerPublicKey,
-					Adresse:    senderAddr.String(),
-					ExpireTime: time.Now().Add(5 * time.Minute),
-				}
-			utils.AddPeerConnected(newPeer)
-		}
+		go func() {
+			if SendHelloRequest(conn, string(sendername), senderAddr.String(), peerPublicKey) != nil {
+				newPeer :=
+					utils.Peer{
+						Name:       string(sendername),
+						Key:        peerPublicKey,
+						Adresse:    senderAddr.String(),
+						ExpireTime: time.Now().Add(5 * time.Minute),
+					}
+				utils.AddPeerConnected(newPeer)
+			}
+		}()
 
 	//RootRequest
 	case 2:
@@ -706,6 +707,8 @@ func main() {
 		log.Fatal("Can't reach server")
 	} else {
 		fmt.Println("HANSHAKE SUCCEED")
+		addrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
+
 		go KeepAlive(conn, peerAddr)
 		go func() {
 			for {
@@ -739,18 +742,5 @@ func main() {
 		}
 
 	}()
-
-	for {
-		peerNames := GetPeersList()
-		for i, item := range peerNames {
-			fmt.Println(i, item)
-		}
-		peerAddr := GetPeerAdresses(username)
-		for i, item := range peerAddr {
-			fmt.Println(i, item)
-		}
-		time.Sleep(30 * time.Second)
-
-	}
 
 }
