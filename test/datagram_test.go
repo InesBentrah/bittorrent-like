@@ -6,11 +6,15 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"protocoles-internet/src"
 	"protocoles-internet/utils"
 	"testing"
 )
 
 var TestPrivateKey *ecdsa.PrivateKey = utils.GeneratePrivateKey()
+var TestConfidentialityKeys utils.ConfidentialityKeys = utils.SetUpCrypto()
+var TestPeerConfidentialityKeys utils.ConfidentialityKeys = utils.SetUpCrypto()
+var TestSecret = getSecretKey_test(TestConfidentialityKeys.PrivateKeyCrypto, TestPeerConfidentialityKeys.PublicKeyCrypto)
 
 func Test1HelloRequest(t *testing.T) {
 	name := "test"
@@ -71,7 +75,7 @@ func Test3PingRequest(t *testing.T) {
 func Test4DataRequest(t *testing.T) {
 	hash := "test"
 	id := uint32(123456789)
-	dataRequest := utils.GetDatum(id, false, false, hash, nil)
+	dataRequest := utils.GetDatum(id, false, false, hash, nil, nil)
 
 	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
@@ -89,8 +93,9 @@ func Test4DataRequest(t *testing.T) {
 func Test5DataResponse(t *testing.T) {
 	name := "test"
 	id := uint32(123456789)
-	hashNode := utils.GetHashOfNode(utils.CreateNode("res/fic1.bin"))
-	dataRequest := utils.GetDatum(id, true, true, name, hashNode[:])
+	hashNode := src.GetHashOfNode(src.CreateNode("res/fic1.bin"))
+
+	dataRequest := utils.GetDatum(id, true, true, name, hashNode[:], TestSecret)
 
 	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
@@ -108,15 +113,19 @@ func Test5DataResponse(t *testing.T) {
 		t.Errorf("DataRequest hash should be %s, got %s", name, dataRequest[7:7+len(name)])
 	}
 
+	//if !bytes.Equal(utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:]) {
+	//	t.Errorf("DataRequest value should be %x, got %x", utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:])
+	//}
+
 	if !bytes.Equal(dataRequest[7+len(name):], hashNode[:]) {
-		t.Errorf("DataRequest value should be %x, got %x", hashNode[:], dataRequest[7+len(name):])
+		t.Errorf("DataRequest value should be %x, got %x", dataRequest[7+len(name):], hashNode[:])
 	}
 }
 
 func Test6NatTraversal(t *testing.T) {
 	id := uint32(123456789)
 	ip := "203.0.113.73"
-	natTraversalRequest := utils.GetNatTraversalRequest(id, false, false, ip, uint16(49582))
+	natTraversalRequest := utils.GetNatTraversal(id, false, false, ip, uint16(49582))
 
 	if binary.BigEndian.Uint32(natTraversalRequest[0:4]) != id {
 		t.Errorf("NatTraversalRequest id should be %d, got %d", 123456789, natTraversalRequest[0:4])

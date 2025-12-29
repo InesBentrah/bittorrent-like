@@ -3,6 +3,7 @@ package utils
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,7 +13,6 @@ import (
 	"math/big"
 )
 
-var key []byte /* à définir */
 var nonce []byte
 
 /* *** *** *** *** *** *** *** *** Cryptographie *** *** *** *** *** *** *** *** */
@@ -82,7 +82,26 @@ func VerifySignature(signature []byte, publicKey *ecdsa.PublicKey, data []byte) 
 	return ok
 }
 
-func Encryption(datagram []byte) []byte {
+/*
+func GetSecretKeyDeprecated(publicKey *ecdsa.PublicKey, privateKey *ecdsa.PrivateKey, peerPublicKey *ecdsa.PublicKey) []byte{
+	res, _ := privateKey.Curve.ScalarMult(peerPublicKey.X, peerPublicKey.Y, privateKey.D.Bytes())
+	return res.Bytes()
+}
+*/
+
+func SetUpCrypto() ConfidentialityKeys {
+	privateKeyCrypto, _ := ecdh.P256().GenerateKey(rand.Reader)
+	publicKeyCrypto := privateKeyCrypto.PublicKey()
+
+	return ConfidentialityKeys{privateKeyCrypto, publicKeyCrypto}
+}
+
+func GetSecretKey(peerPublicKey *ecdh.PublicKey) []byte {
+	secret, _ := CryptoKeys.PrivateKeyCrypto.ECDH(peerPublicKey)
+	return secret
+}
+
+func Encryption(datagram []byte, key []byte) []byte {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		fmt.Println("Error while creating the cipher block : ", err)
@@ -104,7 +123,7 @@ func Encryption(datagram []byte) []byte {
 	return aescgm.Seal(nil, nonce, datagram, nil)
 }
 
-func Decryption(encrypted []byte) []byte {
+func Decryption(encrypted []byte, key []byte) []byte {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		fmt.Println("Error while creating the cipher block : ", err)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"protocoles-internet/src"
 	"protocoles-internet/utils"
 	"testing"
 )
@@ -29,7 +30,7 @@ func Test1Chunk(t *testing.T) {
 	info, _ := file1.Stat()
 
 	fmt.Println("--- Test 1 (binary file of 1024o) --- Chunk ---")
-	node := utils.CreateNode(files[0])
+	node := src.CreateNode(files[0])
 	if utils.TestTree {
 		printNode(node)
 	}
@@ -50,7 +51,7 @@ func Test2Big(t *testing.T) {
 	info, _ := file2.Stat()
 
 	fmt.Println("--- Test 2 (binary file of 1028o) --- Big ---")
-	node := utils.CreateNode(files[1])
+	node := src.CreateNode(files[1])
 	if utils.TestTree {
 		printNode(node)
 	}
@@ -62,11 +63,11 @@ func Test2Big(t *testing.T) {
 }
 
 func Test3Hash(t *testing.T) {
-	tab1 := utils.CreateNode(files[1])
+	tab1 := src.CreateNode(files[1])
 	if utils.TestTree {
 		printNode(tab1)
 	}
-	tab2 := utils.CreateNode(files[1])
+	tab2 := src.CreateNode(files[1])
 	if utils.TestTree {
 		printNode(tab2)
 	}
@@ -88,7 +89,7 @@ func Test4Chunk(t *testing.T) {
 	info, _ := file3.Stat()
 
 	fmt.Println("--- Test 4 (binary file of 1000o) --- Chunk ---")
-	node := utils.CreateNode(files[2])
+	node := src.CreateNode(files[2])
 	if utils.TestTree {
 		printNode(node)
 	}
@@ -100,7 +101,7 @@ func Test4Chunk(t *testing.T) {
 
 func Test5Directory(t *testing.T) {
 	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
-	tree := utils.CreateTree(files)
+	tree := src.CreateTree(files)
 	if utils.TestTree {
 		printNode(tree)
 	}
@@ -113,11 +114,11 @@ func Test5Directory(t *testing.T) {
 }
 
 func Test6HashDirectory(t *testing.T) {
-	tab3 := utils.CreateTree(files)
+	tab3 := src.CreateTree(files)
 	if utils.TestTree {
 		printNode(tab3)
 	}
-	tab4 := utils.CreateTree(files)
+	tab4 := src.CreateTree(files)
 	if utils.TestTree {
 		printNode(tab4)
 	}
@@ -136,7 +137,7 @@ func Test7Chunk(t *testing.T) {
 	}
 	defer file.Close()
 
-	node := utils.CreateNode(files[3])
+	node := src.CreateNode(files[3])
 	if utils.TestTree {
 		printNode(node)
 	}
@@ -148,12 +149,12 @@ func Test7Chunk(t *testing.T) {
 }
 
 func Test8FindFic(t *testing.T) {
-	node := utils.CreateTree(files)
+	node := src.CreateTree(files)
 	if utils.TestTree {
 		printNode(node)
 	}
 
-	res := utils.FindFic(node, node.Content)
+	res := src.FindFic(node, node.Content)
 	for i, s := range res {
 		if s != files[i] {
 			t.Error("Not the name expected... x_x")

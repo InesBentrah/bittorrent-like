@@ -1,4 +1,4 @@
-package utils
+package src
 
 import (
 	"bufio"
@@ -7,9 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"protocoles-internet/utils"
 )
 
-func GetHashOfNode(node Node) [32]byte {
+func GetHashOfNode(node utils.Node) [32]byte {
 	return sha256.Sum256(node.Content)
 }
 
@@ -22,21 +23,21 @@ func GetContentFile(file *os.File, index int64) []byte {
 		return nil
 	}
 
-	if TestTree {
+	if utils.TestTree {
 		fmt.Println("Size of chunk : ", size)
 	}
 
 	return data[:size]
 }
 
-func CreateChunk(file *os.File, index int) Node {
-	return Node{
-		Type:    CHUNK,
+func CreateChunk(file *os.File, index int) utils.Node {
+	return utils.Node{
+		Type:    utils.CHUNK,
 		Content: GetContentFile(file, int64(index)),
 	}
 }
 
-func CreateBig(file *os.File, size int) Node {
+func CreateBig(file *os.File, size int) utils.Node {
 	var hash []byte
 
 	for treated := 0; treated < size; treated += 1024 {
@@ -44,13 +45,13 @@ func CreateBig(file *os.File, size int) Node {
 		hash = append(hash, chunkHash[:]...)
 	}
 
-	return Node{
-		Type:    BIG,
+	return utils.Node{
+		Type:    utils.BIG,
 		Content: hash,
 	}
 }
 
-func CreateDirectory(filesnames []string) Node {
+func CreateDirectory(filesnames []string) utils.Node {
 	var sum []byte
 
 	for _, filename := range filesnames {
@@ -67,13 +68,13 @@ func CreateDirectory(filesnames []string) Node {
 		sum = append(sum, tmp[:]...)
 	}
 
-	return Node{
-		Type:    DIRECTORY,
+	return utils.Node{
+		Type:    utils.DIRECTORY,
 		Content: sum,
 	}
 }
 
-func CreateBigDirectory(filesnames []string) Node {
+func CreateBigDirectory(filesnames []string) utils.Node {
 	var hash []byte
 	count := 0
 
@@ -88,23 +89,23 @@ func CreateBigDirectory(filesnames []string) Node {
 		hash = append(hash, tmp[:]...)
 	}
 
-	return Node{
-		Type:    BIGDIRECTORY,
+	return utils.Node{
+		Type:    utils.BIGDIRECTORY,
 		Content: hash,
 	}
 }
 
-func CreateNode(filename string) Node {
+func CreateNode(filename string) utils.Node {
 	file, err := os.Open(filename)
 
 	if err == os.ErrNotExist {
 		fmt.Println("Error while opening the non existing file %s", filename)
-		return Node{}
+		return utils.Node{}
 	}
 
 	if err != nil {
 		fmt.Println("Error while opening the file %s : ", filename, err)
-		return Node{}
+		return utils.Node{}
 	}
 	defer file.Close()
 
@@ -117,11 +118,11 @@ func CreateNode(filename string) Node {
 
 	} else {
 		fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
-		return Node{}
+		return utils.Node{}
 	}
 }
 
-func CreateTree(filesnames []string) Node {
+func CreateTree(filesnames []string) utils.Node {
 	if len(filesnames) <= 16 {
 		return CreateDirectory(filesnames)
 
@@ -131,16 +132,16 @@ func CreateTree(filesnames []string) Node {
 	} else {
 
 		fmt.Println("Error : ", filesnames, " -> too many files !!!")
-		return Node{}
+		return utils.Node{}
 	}
 
 }
 
-func FindFic(node Node, hash []byte) []string {
+func FindFic(node utils.Node, hash []byte) []string {
 	var files []string = nil
 	filesData := 64
 
-	if node.Type == DIRECTORY {
+	if node.Type == utils.DIRECTORY {
 		for i := 0; i < len(node.Content); i += filesData {
 			hashFile := node.Content[i+32 : i+64]
 			nameFileBrut := node.Content[i : i+32]
@@ -151,7 +152,7 @@ func FindFic(node Node, hash []byte) []string {
 			}
 		}
 
-	} else if node.Type == BIGDIRECTORY {
+	} else if node.Type == utils.BIGDIRECTORY {
 		// *** TODO ***
 	} else {
 		fmt.Println("Euhhhh... Error while searching for this specific hash...")
@@ -160,7 +161,7 @@ func FindFic(node Node, hash []byte) []string {
 	return files
 }
 
-func ChooseRoot() Node {
+func ChooseRoot() utils.Node {
 	scanner := bufio.NewScanner(os.Stdin)
 	var files []string
 	var file string

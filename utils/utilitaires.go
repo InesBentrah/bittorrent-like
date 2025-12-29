@@ -25,31 +25,41 @@ func FindNamePeer(con net.Conn, peers map[string]Peer) string {
 	return ""
 }
 
+func FindPeer(peerAddr string, peers map[string]Peer) Peer {
+	for _, peer := range peers {
+		if peer.Adresse == peerAddr {
+			return peer
+		}
+	}
+
+	return Peer{}
+}
+
 func AddPeerConnected(newpeer Peer) {
-	muPeerC.Lock()
-	defer muPeerC.Unlock()
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	PeersConnected[newpeer.Adresse] = newpeer
 	NameAddrConnect[newpeer.Name] = newpeer.Adresse
 }
 
 func GetPeer(addr string) (Peer, bool) {
-	muPeerC.Lock()
-	defer muPeerC.Unlock()
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	value, ok := PeersConnected[addr]
 	return value, ok
 }
 
 func GetPeerAddr(peername string) (string, bool) {
-	muPeerC.Lock()
-	defer muPeerC.Unlock()
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	value, ok := NameAddrConnect[peername]
 	return value, ok
 
 }
 
 func CleanPeerConnected() {
-	muPeerC.Lock()
-	defer muPeerC.Unlock()
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	listToclean := []Peer{}
 	for _, item := range PeersConnected {
 		if item.ExpireTime.Before(time.Now()) {

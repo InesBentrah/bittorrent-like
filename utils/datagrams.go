@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"encoding/binary"
 	"net"
@@ -57,7 +58,7 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte) []byte {
+func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte, secret []byte) []byte {
 	lHash := len(hash)
 
 	if reply && accept {
@@ -69,6 +70,9 @@ func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte) []b
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash+lValue))
 		copy(msg[7:], hash)
+
+		// Si on veut tenter l'encryption
+		// copy(msg[7+lHash:], Encryption(value, secret))
 		copy(msg[7+lHash:], value)
 
 		return msg
@@ -89,7 +93,7 @@ func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte) []b
 	}
 }
 
-func GetNatTraversalRequest(id uint32, reply bool, ipv4 bool, ip string, port uint16) []byte {
+func GetNatTraversal(id uint32, reply bool, ipv4 bool, ip string, port uint16) []byte {
 	var msg []byte
 	var ipBytes []byte
 
@@ -121,7 +125,7 @@ func GetNatTraversalRequest(id uint32, reply bool, ipv4 bool, ip string, port ui
 	return msg
 }
 
-func GetErrorReply(id uint32, messageError string) []byte {
+func GetError(id uint32, messageError string) []byte {
 	msg := make([]byte, 7+len(messageError))
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	msg[4] = 129
@@ -133,13 +137,26 @@ func GetErrorReply(id uint32, messageError string) []byte {
 
 }
 
+func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
+	PublicKeyCryptoBytes := PublicKeyCrypto.Bytes()
+	l := len(PublicKeyCryptoBytes)
+	msg := make([]byte, 4+1+l)
+
+	binary.BigEndian.PutUint32(msg[0:4], id)
+	if reply {
+		msg[4] = uint8(SecretReply)
+	} else {
+		msg[4] = uint8(SecretRequest)
+	}
+
+	binary.BigEndian.PutUint16(msg[5:7], uint16(l))
+	copy(msg[7:], PublicKeyCryptoBytes)
+
+	return msg
+}
+
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
 	signature := MessageSignature(privateKey, msg)
 	//fmt.Println("signature", len(signature))
 	return append(msg, signature...)
-}
-
-func encryption(data []byte, privateKey *ecdsa.PrivateKey) []byte {
-	// La meilleure méthode askip : AES-GCM
-	return nil
 }

@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"net"
 	"sync"
@@ -32,6 +33,8 @@ const (
 	NoDataReply         = 133
 	NatTraversalRequest = 4
 	NatTraversalReply   = 5
+	SecretRequest       = 6
+	SecretReply         = 7
 )
 
 type Node struct {
@@ -42,10 +45,12 @@ type Node struct {
 type Peer struct {
 	Name           string
 	Key            *ecdsa.PublicKey
+	CryptoKey      *ecdh.PublicKey
 	Adresse        string
 	ExpireTime     time.Time
 	sendHelloRq    bool
 	receiveHelloRq bool
+	Secret         []byte
 }
 
 type Datagramme struct {
@@ -60,18 +65,49 @@ type PaquetWToC struct {
 	Oksend   chan bool
 }
 
+type ConfidentialityKeys struct {
+	PrivateKeyCrypto *ecdh.PrivateKey
+	PublicKeyCrypto  *ecdh.PublicKey
+}
+
 const FenetreSize = 4
 
-const Nbr_extensions = 0
+/*
+Liste des extensions disponibles :
+  - Mise en place de la confidentialité
+  - Possibilité de faire l'intermédiaire de la traversé de NAT
+*/
+const Nbr_extensions = 1
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
 const RTTi int = 2
 const RTTseuil int = 30
 
-var muPeerC sync.Mutex
+var Server *Peer = nil
+var AddrServeur net.Addr = nil
+var Username string
+var Root Node
+
 var PeersConnected map[string]Peer = make(map[string]Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
+var MuPWC sync.Mutex
+var MuPeerC sync.Mutex
+
+var PeersWaitToConnect map[string]chan bool = make(map[string]chan bool)
+var PeersMaintainConnection map[string]time.Time = make(map[string]time.Time)
+
+var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
+var FenetreReceive chan Datagramme = make(chan Datagramme, FenetreSize)
+
+var ChWriteToControl chan PaquetWToC = make(chan PaquetWToC, FenetreSize)
+var ChListenToControl chan Datagramme = make(chan Datagramme, FenetreSize)
+var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
+var ChDeleteRq chan string = make(chan string, 10)
+
+var CryptoKeys ConfidentialityKeys = SetUpCrypto()
+
 const TestTree = false
+const ThreadDebug = false
 const Debug = true
