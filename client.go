@@ -1,15 +1,18 @@
 package main
 
 import (
-	"bufio"
 	"crypto/ecdsa"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"log"
 	"net"
+	"net/http"
 	"os"
+	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strings"
 	"time"
 )
 
@@ -18,6 +21,10 @@ var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 
 var addrLocal *net.Addr = nil
 var addrRemote *net.Addr = nil
+
+var fistAdd = true
+
+var connCommu *net.UDPConn = nil
 
 func ThreadControl() {
 	for {
@@ -28,9 +35,10 @@ func ThreadControl() {
 			utils.FenetreSended[idstr+":"+rq.DestAddr] = make(chan utils.Datagramme)
 			rq.Oksend <- true
 		case rp := <-utils.ChListenToControl:
-			log.Println("Control receive rp")
 			id := binary.BigEndian.Uint32(rp.Data[0:4])
 			idstr := fmt.Sprintf("%d", id)
+			log.Println("Control receive rp", idstr)
+
 			key := string(idstr) + ":" + rp.SenderAddr.String()
 			value, ok := utils.FenetreSended[key]
 			if ok {
@@ -65,11 +73,19 @@ func ThreadListener(conn *net.UDPConn) {
 		if utils.ThreadDebug {
 			fmt.Println("(ThreadListener) Listener n to send ", n)
 		}
-		dataTosend := utils.Datagramme{Data: buffer[:n], SenderAddr: srcAddr, Size: n}
+		data := utils.Datagramme{Data: buffer[:n], SenderAddr: srcAddr, Size: n}
 		if typemsg < 128 {
-			utils.ChListenToWriteHandlerRequest <- dataTosend
+			utils.ChListenToWriteHandlerRequest <- data
+
 		} else {
-			utils.ChListenToControl <- dataTosend
+			idstr := fmt.Sprintf("%d", binary.BigEndian.Uint32(buffer[0:4]))
+			key := idstr + ":" + srcAddr.String()
+			chanReply, ok := utils.FenetreSended[key]
+			if ok {
+				log.Println("Thread Listen send Reply")
+				chanReply <- data
+			}
+
 		}
 
 	}
@@ -151,79 +167,391 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	return ok, peerAddr
 }
 
-func main() {
+func nameGet(w http.ResponseWriter, r *http.Request) {
+	const data = `<!DOCTYPE html>
+<html>
+<head></head>
+<body>
+<div style="margin:auto;">
+<form action="/subcribe-name" method="post">
+Enter a name to subscribe: <input type="text" name="name"/> <input type="submit"/></form>
+</div>
+</body>
+</html>`
 
-	// boucle to enter a peername
-	scan := bufio.NewScanner(os.Stdin)
-	for {
-		fmt.Print("Enter a peername to subscribe please :")
-		scan.Scan()
-		utils.Username = scan.Text()
-		fmt.Println("You enter name \"" + utils.Username + "\"")
-		if src.Subscribe(utils.Username, publicKey) {
-			go func() {
-				for {
-					time.Sleep(10 * time.Minute)
-					if src.Subscribe(utils.Username, publicKey) {
-						fmt.Println("Succeed to publish key")
-					}
-				}
-			}()
-			break
-		} else {
-			fmt.Println("The name has already used , try an another")
+	if r.Method != "HEAD" && r.Method != "GET" {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, data)
+}
+
+func subscribeName(w http.ResponseWriter, r *http.Request) {
+
+	if r.Method != "POST" {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.ParseForm()
+	name := r.Form.Get("name")
+
+	fmt.Println("name donné ", name)
+
+	if src.Subscribe(name, publicKey) {
+		utils.Username = name
+
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
+		connCommu = conn
+		if err != nil {
+			log.Fatal("After ListenUDP", err)
 		}
-	}
+		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
 
-	utils.Root = src.ChooseRoot()
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
-	if err != nil {
-		log.Fatal("After ListenUDP", err)
-	}
-	fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
-
-	go ThreadControl()
-
-	go ThreadListener(conn)
-
-	go ThreadHandlerRquest(conn)
-
-	//Hanshake avec le serveur
-	ok, peerAddr := HandShake(utils.ServerName, conn)
-	if !ok {
-		log.Fatal("Can't reach server")
-	} else {
-		fmt.Println("HANSHAKE SUCCEED")
-		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
-		go src.KeepAlive(conn, peerAddr)
 		go func() {
 			for {
 				time.Sleep(10 * time.Minute)
 				if src.Subscribe(utils.Username, publicKey) {
-					fmt.Println("Published the key")
-				} else {
-					fmt.Println("Not published ")
+					fmt.Println("Succeed to publish key")
+					ok, _ := HandShake(utils.ServerName, conn)
+					if !ok {
+						log.Fatal("Can't reach server")
+					} else {
+						fmt.Println("HANSHAKE SUCCEED")
+					}
 				}
+			}
+		}()
+
+		go ThreadListener(conn)
+
+		go ThreadHandlerRquest(conn)
+
+		//Hanshake avec le serveur
+
+		ok, peerAddr := HandShake(utils.ServerName, conn)
+		if !ok {
+			log.Fatal("Can't reach server")
+		} else {
+			fmt.Println("HANSHAKE SUCCEED")
+			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
+			go src.KeepAlive(conn, peerAddr)
+			go func() {
+				for {
+					time.Sleep(10 * time.Minute)
+					if src.Subscribe(utils.Username, publicKey) {
+						fmt.Println("Published the key")
+					} else {
+						fmt.Println("Not published ")
+					}
+				}
+
+			}()
+		}
+
+		const data = `
+		<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Choisir un fichier</title>
+</head>
+<body>
+  <h2>Partager des fichiers</h2>
+
+  <form action="/share-files" method="post"  enctype="multipart/form-data">
+    <input type="file" id="files" name="files" multiple />
+    <br><br>
+    <button type="submit">Envoyer</button>
+  </form>
+
+</body>
+</html>
+`
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, data)
+
+	} else {
+
+		const data = `<!DOCTYPE html>
+			<html>
+			<head></head>
+			<body>
+			<div style="margin:auto;">
+			<form action="/subcribe-name" method="post">
+			Enter a name to subscribe: <input type="text" name="name"/> <input type="submit"/></form>
+			<div style="color:#f60814ff;">The name is used , try an another </div>
+			</div>
+			</body>
+			</html>`
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, data)
+	}
+
+}
+
+func uploadHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
+		return
+	}
+
+	const maxUploadSize = 50 << 20 // 50MB total (à ajuster)
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
+
+	if err := r.ParseMultipartForm(maxUploadSize); err != nil {
+		http.Error(w, "Fichiers trop gros ou requête invalide", http.StatusBadRequest)
+		return
+	}
+
+	// Récupère la liste des fichiers
+	fileHeaders := r.MultipartForm.File["files"]
+	if len(fileHeaders) == 0 {
+		http.Error(w, "Aucun fichier reçu (champ 'files')", http.StatusBadRequest)
+		return
+	}
+
+	uploadDir := "./uploads"
+	if fistAdd {
+		err := os.RemoveAll(uploadDir)
+		if err != nil {
+			panic(err)
+		}
+		fistAdd = false
+
+	}
+
+	if err := os.MkdirAll(uploadDir, 0755); err != nil {
+		http.Error(w, "Impossible de créer le dossier uploads", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "Upload réussi ✅ (%d fichier(s))<br><br>", len(fileHeaders))
+
+	for _, fh := range fileHeaders {
+		src, err := fh.Open()
+		if err != nil {
+			fmt.Fprintf(w, "❌ Erreur ouverture: %s<br>", fh.Filename)
+			continue
+		}
+
+		original := filepath.Base(fh.Filename)
+		original = strings.ReplaceAll(original, " ", "_")
+		newName := fmt.Sprintf("%d_%s", time.Now().UnixNano(), original)
+		dstPath := filepath.Join(uploadDir, newName)
+
+		dst, err := os.Create(dstPath)
+		if err != nil {
+			src.Close()
+			fmt.Fprintf(w, "❌ Erreur création: %s<br>", original)
+			continue
+		}
+
+		_, copyErr := io.Copy(dst, src)
+
+		dst.Close()
+		src.Close()
+
+		if copyErr != nil {
+			fmt.Fprintf(w, "❌ Erreur écriture: %s<br>", original)
+			continue
+		}
+
+		fmt.Fprintf(w, "✅ %s → %s<br>", original, dstPath)
+	}
+
+	fmt.Fprintf(w, `<form action="/share-files" method="post">
+  <button type="submit">go back to choose another files to update</button>
+</form> `)
+
+	fmt.Fprintf(w, `<form action="/StartExchange">
+  <button type="submit">Start To Exchange Files </button>
+</form> `)
+
+}
+
+func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "HEAD" && r.Method != "GET" {
+		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
+		return
+	}
+	peers := src.GetPeersList()
+	const data = `<!DOCTYPE html>
+			<html>
+			<head></head>
+			<body>
+			<div style="margin:auto;">
+			<form action="/Handshake" method="get">
+			<label for="peer-select">Choose a personne:</label>
+			<select name="peer" id="peer-select">
+			<option value="">--Please choose an option--</option>
+			%s
+			</select>
+
+			<button type="submit">Envoyer</button>
+
+			</form>
+			</div>
+			</body>
+			</html>`
+	options := ""
+	for _, item := range peers {
+		if item != "" && item != utils.Username {
+			options = options + "<option value=\"" + item + "\">" + item + "</option>"
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, data, options)
+
+}
+
+func handshakeHandler(w http.ResponseWriter, r *http.Request) {
+	r.ParseForm()
+	peername := r.Form.Get("peer")
+
+	_, ok := utils.GetPeer(peername)
+	if !ok {
+		if connCommu == nil {
+			http.Error(w, "had to suscirbe  before use", http.StatusBadRequest)
+			return
+		} else {
+			ok, _ := HandShake(peername, connCommu)
+			if !ok {
+
+				peers := src.GetPeersList()
+				const data = `<!DOCTYPE html>
+			<html>
+			<head></head>
+			<body>
+			<div style="margin:auto;">
+			<form action="/Handshake" method="get">
+			<label for="peer-select">Choose a personne:</label>
+			<select name="peer" id="peer-select">
+			<option value="">--Please choose an option--</option>
+			%s
+			</select>
+			<div style="color:#f60814ff;">Can't connect to %s</div>
+
+			<button type="submit">Envoyer</button>
+
+			</form>
+			</div>
+			</body>
+			</html>`
+				options := ""
+				for _, item := range peers {
+					if item != "" && item != utils.Username {
+						options = options + "<option value=\"" + item + "\">" + item + "</option>"
+					}
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				fmt.Fprintf(w, data, options, peername)
+				return
+
+			}
+
+		}
+
+	}
+
+	peer, _ := utils.GetPeer(peername)
+	root := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
+	data := src.SendDatumRequest(connCommu, peer.Adresse, root, peer.Key)
+
+	cpt := 0
+	for {
+		fmt.Fprintf(w, "name")
+
+	}
+
+}
+
+func main() {
+	http.HandleFunc("/name-get", nameGet)
+	http.HandleFunc("/subcribe-name", subscribeName)
+	http.HandleFunc("/share-files", uploadHandler)
+	http.HandleFunc("/StartExchange", choosePersonneToExchange)
+	http.HandleFunc("/Handshake", handshakeHandler)
+
+	err := http.ListenAndServe(":8080", nil)
+	log.Fatal("ListenAndServe: ", err)
+
+	/*
+		// boucle to enter a peername
+		scan := bufio.NewScanner(os.Stdin)
+		for {
+			fmt.Print("Enter a peername to subscribe please :")
+			scan.Scan()
+			utils.Username = scan.Text()
+			fmt.Println("You enter name \"" + utils.Username + "\"")
+			if src.Subscribe(utils.Username, publicKey) {
+				go func() {
+					for {
+						time.Sleep(10 * time.Minute)
+						if src.Subscribe(utils.Username, publicKey) {
+							fmt.Println("Succeed to publish key")
+						}
+					}
+				}()
+				break
+			} else {
+				fmt.Println("The name has already used , try an another")
+			}
+		}
+
+		//utils.Root = src.ChooseRoot()
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
+		if err != nil {
+			log.Fatal("After ListenUDP", err)
+		}
+		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+
+		//go ThreadControl()
+
+		go ThreadListener(conn)
+
+		go ThreadHandlerRquest(conn)
+
+		//Hanshake avec le serveur
+		ok, peerAddr := HandShake(utils.ServerName, conn)
+		if !ok {
+			log.Fatal("Can't reach server")
+		} else {
+			fmt.Println("HANSHAKE SUCCEED")
+			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
+			go src.KeepAlive(conn, peerAddr)
+			go func() {
+				for {
+					time.Sleep(10 * time.Minute)
+					if src.Subscribe(utils.Username, publicKey) {
+						fmt.Println("Published the key")
+					} else {
+						fmt.Println("Not published ")
+					}
+				}
+
+			}()
+		}
+
+		//* thread pour clean les peer non connecter
+		go func() {
+			timeSleep := 2 * time.Minute
+			minTime := time.Now().Add(3 * time.Minute)
+			for {
+				time.Sleep(timeSleep)
+				utils.CleanPeerConnected()
+				minTime = time.Now().Add(3 * time.Minute)
+				for _, peer := range utils.PeersConnected {
+					if peer.ExpireTime.Before(minTime) {
+						minTime = peer.ExpireTime
+					}
+				}
+				timeSleep = time.Until(minTime)
 			}
 
 		}()
-	}
+	*/
 
-	//* thread pour clean les peer non connecter
-	go func() {
-		timeSleep := 2 * time.Minute
-		minTime := time.Now().Add(3 * time.Minute)
-		for {
-			time.Sleep(timeSleep)
-			utils.CleanPeerConnected()
-			minTime = time.Now().Add(3 * time.Minute)
-			for _, peer := range utils.PeersConnected {
-				if peer.ExpireTime.Before(minTime) {
-					minTime = peer.ExpireTime
-				}
-			}
-			timeSleep = minTime.Sub(time.Now())
-		}
-
-	}()
 }
