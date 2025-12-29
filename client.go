@@ -25,6 +25,8 @@ var addrRemote *net.Addr = nil
 var fistAdd = true
 
 var connCommu *net.UDPConn = nil
+var CurrPeerConnected *utils.Peer = nil
+var CurrList map[string][]byte = nil
 
 func ThreadControl() {
 	for {
@@ -411,8 +413,9 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	peername := r.Form.Get("peer")
 
-	_, ok := utils.GetPeer(peername)
+	_, ok := utils.GetPeerAddr(peername)
 	if !ok {
+		log.Println("not already connected")
 		if connCommu == nil {
 			http.Error(w, "had to suscirbe  before use", http.StatusBadRequest)
 			return
@@ -456,14 +459,27 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 
 	}
 
-	peer, _ := utils.GetPeer(peername)
+	addr, ok := utils.GetPeerAddr(peername)
+	peer, _ := utils.GetPeer(addr)
+	CurrPeerConnected = &peer
+	CurrList = make(map[string][]byte)
+	log.Println("Send Root")
 	root := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
+	log.Println("Send Root")
+
 	data := src.SendDatumRequest(connCommu, peer.Adresse, root, peer.Key)
 
 	cpt := 0
 	for {
-		fmt.Fprintf(w, "name")
-
+		entry := data[cpt : cpt+64]
+		nameEntry := string(entry[:32])
+		hashEntry := entry[32:]
+		CurrList[nameEntry] = hashEntry
+		fmt.Fprintf(w, "<br>%s</br>", nameEntry)
+		cpt += 64
+		if cpt >= len(data) {
+			break
+		}
 	}
 
 }
