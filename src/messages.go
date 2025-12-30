@@ -522,6 +522,10 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte) {
 
 	SendPingReply(conn, utils.AddrServeur, id)
 	SendPingRequest(conn, peerAddr)
+
+	for {
+		SendPingRequest(conn, peerAddr)
+	}
 }
 
 func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uint32, privateKey *ecdsa.PrivateKey) int {
