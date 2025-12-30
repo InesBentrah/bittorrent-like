@@ -546,6 +546,7 @@ func main() {
 				time.Sleep(10 * time.Minute)
 				if src.Subscribe(utils.Username, publicKey) {
 					fmt.Println("Published the key")
+					HandShake(utils.ServerName, conn)
 				} else {
 					fmt.Println("Not published ")
 				}
@@ -578,16 +579,19 @@ func main() {
 		fmt.Println(item)
 	}
 
-	fmt.Print("Enter a peername to exchange please :")
+	/*fmt.Print("Enter a peername to exchange please :")
 	scan.Scan()
 	i := scan.Text()
 
 	fmt.Println(src.GetPeerAdresses(utils.Username))
-	pAddr := src.GetPeerAdresses(i)
+	//pAddr := src.GetPeerAdresses(i)
 
-	src.NATTraversal(conn, pAddr[0], privateKey)
+	//HandShake(i, conn)
 
 	for {
 
+	} */for {
+
 	}
+
 }

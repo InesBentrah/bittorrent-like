@@ -283,11 +283,9 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 
 	switch typemsg {
 	case utils.PingRequest:
-		if !okConnect {
-			return 0
-		} else {
-			return SendPingReply(conn, senderAddr, id)
-		}
+
+		return SendPingReply(conn, senderAddr, id)
+
 	//HelloRquest
 	case utils.HelloRequest:
 		return SendHelloReply(conn, senderAddr, data, privateKey)
