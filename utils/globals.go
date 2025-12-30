@@ -20,21 +20,21 @@ const (
 type typeMessage int
 
 const (
-	Request             = 128
-	ReplyError          = 129
-	PingRequest         = 0
-	PingReply           = 128
-	HelloRequest        = 1
-	HelloReply          = 130
-	RootRequest         = 2
-	RootReply           = 131
-	DataRequest         = 3
-	DataReply           = 132
-	NoDataReply         = 133
-	NatTraversalRequest = 4
-	NatTraversalRequest2= 5
-	SecretRequest       = 6
-	SecretReply         = 7
+	Request              = 128
+	ReplyError           = 129
+	PingRequest          = 0
+	PingReply            = 128
+	HelloRequest         = 1
+	HelloReply           = 130
+	RootRequest          = 2
+	RootReply            = 131
+	DataRequest          = 3
+	DataReply            = 132
+	NoDataReply          = 133
+	NatTraversalRequest  = 4
+	NatTraversalRequest2 = 5
+	SecretRequest        = 6
+	SecretReply          = 7
 )
 
 type Node struct {
@@ -70,13 +70,15 @@ type ConfidentialityKeys struct {
 	PublicKeyCrypto  *ecdh.PublicKey
 }
 
-const FenetreSize = 4
+const FenetreSize = 16
 
 /*
 Liste des extensions disponibles :
   - Mise en place de la confidentialité
   - Possibilité de faire l'intermédiaire de la traversé de NAT
 */
+
+// *** revoir si c'est la bonne manière de remplir le champs pour Hello
 const Nbr_extensions = 1
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
