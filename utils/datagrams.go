@@ -111,7 +111,7 @@ func GetNatTraversal(id uint32, reply bool, ipv4 bool, ip string, port uint16) [
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
-		msg[4] = uint8(NatTraversalReply)
+		msg[4] = uint8(NatTraversalRequest2)
 	} else {
 		msg[4] = uint8(NatTraversalRequest)
 	}

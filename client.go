@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/ecdsa"
 	"encoding/binary"
 	"fmt"
@@ -142,6 +143,9 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			log.Println(peerName + " adresses : NO ONE IS reacheable ")
 			return false, ""
 		} else {
+			if peerName != utils.ServerName {
+				src.NATTraversal(conn, item, privateKey)
+			}
 			if src.SendHelloRequest(conn, peerName, item, peerPublicKey, privateKey) != nil {
 				peerAddr = item
 				break
@@ -485,89 +489,105 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	http.HandleFunc("/name-get", nameGet)
-	http.HandleFunc("/subcribe-name", subscribeName)
-	http.HandleFunc("/share-files", uploadHandler)
-	http.HandleFunc("/StartExchange", choosePersonneToExchange)
-	http.HandleFunc("/Handshake", handshakeHandler)
+	// http.HandleFunc("/name-get", nameGet)
+	// http.HandleFunc("/subcribe-name", subscribeName)
+	// http.HandleFunc("/share-files", uploadHandler)
+	// http.HandleFunc("/StartExchange", choosePersonneToExchange)
+	// http.HandleFunc("/Handshake", handshakeHandler)
 
-	err := http.ListenAndServe(":8080", nil)
-	log.Fatal("ListenAndServe: ", err)
+	// err := http.ListenAndServe(":8080", nil)
+	// log.Fatal("ListenAndServe: ", err)
 
-	/*
-		// boucle to enter a peername
-		scan := bufio.NewScanner(os.Stdin)
-		for {
-			fmt.Print("Enter a peername to subscribe please :")
-			scan.Scan()
-			utils.Username = scan.Text()
-			fmt.Println("You enter name \"" + utils.Username + "\"")
-			if src.Subscribe(utils.Username, publicKey) {
-				go func() {
-					for {
-						time.Sleep(10 * time.Minute)
-						if src.Subscribe(utils.Username, publicKey) {
-							fmt.Println("Succeed to publish key")
-						}
-					}
-				}()
-				break
-			} else {
-				fmt.Println("The name has already used , try an another")
-			}
-		}
-
-		//utils.Root = src.ChooseRoot()
-		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
-		if err != nil {
-			log.Fatal("After ListenUDP", err)
-		}
-		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
-
-		//go ThreadControl()
-
-		go ThreadListener(conn)
-
-		go ThreadHandlerRquest(conn)
-
-		//Hanshake avec le serveur
-		ok, peerAddr := HandShake(utils.ServerName, conn)
-		if !ok {
-			log.Fatal("Can't reach server")
-		} else {
-			fmt.Println("HANSHAKE SUCCEED")
-			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
-			go src.KeepAlive(conn, peerAddr)
+	// boucle to enter a peername
+	scan := bufio.NewScanner(os.Stdin)
+	for {
+		fmt.Print("Enter a peername to subscribe please :")
+		scan.Scan()
+		utils.Username = scan.Text()
+		fmt.Println("You enter name \"" + utils.Username + "\"")
+		if src.Subscribe(utils.Username, publicKey) {
 			go func() {
 				for {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
-						fmt.Println("Published the key")
-					} else {
-						fmt.Println("Not published ")
+						fmt.Println("Succeed to publish key")
 					}
 				}
-
 			}()
+			break
+		} else {
+			fmt.Println("The name has already used , try an another")
 		}
+	}
 
-		//* thread pour clean les peer non connecter
+	//utils.Root = src.ChooseRoot()
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
+	if err != nil {
+		log.Fatal("After ListenUDP", err)
+	}
+	fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+
+	//go ThreadControl()
+
+	go ThreadListener(conn)
+
+	go ThreadHandlerRquest(conn)
+
+	//Hanshake avec le serveur
+	ok, peerAddr := HandShake(utils.ServerName, conn)
+	if !ok {
+		log.Fatal("Can't reach server")
+	} else {
+		fmt.Println("HANSHAKE SUCCEED")
+		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
+		go src.KeepAlive(conn, peerAddr)
 		go func() {
-			timeSleep := 2 * time.Minute
-			minTime := time.Now().Add(3 * time.Minute)
 			for {
-				time.Sleep(timeSleep)
-				utils.CleanPeerConnected()
-				minTime = time.Now().Add(3 * time.Minute)
-				for _, peer := range utils.PeersConnected {
-					if peer.ExpireTime.Before(minTime) {
-						minTime = peer.ExpireTime
-					}
+				time.Sleep(10 * time.Minute)
+				if src.Subscribe(utils.Username, publicKey) {
+					fmt.Println("Published the key")
+				} else {
+					fmt.Println("Not published ")
 				}
-				timeSleep = time.Until(minTime)
 			}
 
 		}()
-	*/
+	}
 
+	//* thread pour clean les peer non connecter
+	go func() {
+		timeSleep := 2 * time.Minute
+		minTime := time.Now().Add(3 * time.Minute)
+		for {
+			time.Sleep(timeSleep)
+			utils.CleanPeerConnected()
+			minTime = time.Now().Add(3 * time.Minute)
+			for _, peer := range utils.PeersConnected {
+				if peer.ExpireTime.Before(minTime) {
+					minTime = peer.ExpireTime
+				}
+			}
+			timeSleep = time.Until(minTime)
+		}
+
+	}()
+	listPeer := src.GetPeersList()
+
+	fmt.Println("List of peers : ")
+	for _, item := range listPeer {
+		fmt.Println(item)
+	}
+
+	fmt.Print("Enter a peername to exchange please :")
+	scan.Scan()
+	i := scan.Text()
+
+	fmt.Println(src.GetPeerAdresses(utils.Username))
+	pAddr := src.GetPeerAdresses(i)
+
+	src.NATTraversal(conn, pAddr[0], privateKey)
+
+	for {
+
+	}
 }

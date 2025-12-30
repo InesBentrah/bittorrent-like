@@ -32,7 +32,7 @@ const (
 	DataReply           = 132
 	NoDataReply         = 133
 	NatTraversalRequest = 4
-	NatTraversalReply   = 5
+	NatTraversalRequest2= 5
 	SecretRequest       = 6
 	SecretReply         = 7
 )

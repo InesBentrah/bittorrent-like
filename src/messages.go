@@ -82,10 +82,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		switch typemsg {
 
 		// if HelloReply
-		case utils.HelloReply, utils.RootReply, utils.NatTraversalReply,
+		case utils.HelloReply, utils.RootReply, utils.NatTraversalRequest2,
 			utils.NoDataReply:
 			if utils.Debug {
-				fmt.Println("*** HelloReply / RootReply / NatTraversalReply / NoDataReply ***")
+				fmt.Println("*** HelloReply / RootReply / NatTraversalRequest2 / NoDataReply ***")
 				fmt.Println(" SendRequest : id recu", idReply)
 				fmt.Println(" SendRequest : id envoyé", idRq)
 			}
@@ -239,21 +239,20 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash string, destPubli
 
 }
 
-func SendNatTraversalRequest(conn *net.UDPConn, senderAddr net.Addr) int {
+func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *ecdsa.PrivateKey) []byte {
 	fmt.Println("*** SendNatTraversalRequest ***")
 
 	id := utils.GenereNewID()
-	natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), false, (senderAddr.(*net.UDPAddr).IP.To4() != nil), senderAddr.(*net.UDPAddr).IP.String(), uint16(senderAddr.(*net.UDPAddr).Port))
+	// idstr := fmt.Sprintf("%d",binary.BigEndian.Uint32(id))
 
-	// ??? Faut pas attentre le reply ???
-	OkSend <- true
-	n, err := conn.WriteTo(natTraversal, senderAddr)
-	if err != nil {
-		log.Println(err)
-		return -1
+	okreply := func(codeReply uint8) bool {
+		return codeReply == 128
 	}
-	<-OkSend
-	return n
+
+	serverUDPAddr, _ := net.ResolveUDPAddr("udp", utils.AddrServeur.String())
+
+	natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), false, (peerAddr.(*net.UDPAddr).IP.To4() != nil), peerAddr.(*net.UDPAddr).IP.String(), uint16(peerAddr.(*net.UDPAddr).Port))
+	return SendRequest(conn, serverUDPAddr, nil, okreply, utils.SignMessage(natTraversal, privateKey))
 }
 
 func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
@@ -316,7 +315,8 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		if !okConnect {
 			return 5
 		} else {
-			return SendNatTraversalReply(conn, id, data)
+			SendNatTraversalReply(conn, id, data)
+			return 5
 		}
 	case 6:
 		if !okConnect {
@@ -490,7 +490,7 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, id uin
 	// envoye de la requete à B
 	natTraversal := utils.GetNatTraversal(id, true, (senderAddr.(*net.UDPAddr).IP.To4() != nil), senderAddr.(*net.UDPAddr).IP.String(), uint16(senderAddr.(*net.UDPAddr).Port))
 
-	n, err := conn.WriteTo(natTraversal, senderAddr)
+	n, err := conn.WriteTo(utils.SignMessage(natTraversal, privateKey), senderAddr)
 	if err != nil {
 		log.Println(err)
 		return -1
@@ -498,15 +498,30 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, id uin
 	return n
 }
 
-func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte) int {
+func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte) {
 	fmt.Println("*** SendNatTraversalReply ***")
+	if utils.Debug {
+		fmt.Println("id : ", binary.BigEndian.Uint32(data[0:4]))
+		fmt.Println("type : ", data[4])
+		fmt.Println("len : ", binary.BigEndian.Uint32(data[5:7]))
+	}
 
 	// On recupere l'adresse de notre destinataire
 	len := binary.BigEndian.Uint16(data[5:7])
 	peerAddrIP := data[7 : 7+(len-2)]
+	peerAddrIPStr := fmt.Sprintf("%d.%d.%d.%d", peerAddrIP[0], peerAddrIP[1], peerAddrIP[2], peerAddrIP[3])
 	peerAddrPort := data[7+(len-2):]
+	peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
 
-	return SendPingReply(conn, &net.UDPAddr{IP: peerAddrIP, Port: int(binary.BigEndian.Uint16(peerAddrPort))}, id)
+	if utils.Debug {
+		fmt.Println("peerAddrIPStr : ", peerAddrIPStr)
+		fmt.Println("peerAddrPortStr : ", peerAddrPortStr)
+	}
+
+	peerAddr := fmt.Sprintf("%s:%s", peerAddrIPStr, peerAddrPortStr)
+
+	SendPingReply(conn, utils.AddrServeur, id)
+	SendPingRequest(conn, peerAddr)
 }
 
 func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uint32, privateKey *ecdsa.PrivateKey) int {
@@ -561,7 +576,8 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 // Fonction d'interaction avec le serveur en intermediaire
 
 // ???? Je ne comprends pas trop ce qu'il attente ? ici on a une attente active ????
-func NATTraversal(conn *net.UDPConn, peerAddr string, ipv4 bool, privateKey *ecdsa.PrivateKey) bool {
+// Remodifier ça pour les threads
+func NATTraversal(conn *net.UDPConn, peerAddr string, privateKey *ecdsa.PrivateKey) bool {
 	// 1 : Avoir l'adresse public de peer + son port (sera deja dans l'argument de la fonction)
 	// 2 : Necessiter d'écouter sur la même socket udp
 	// 3 : Envoyer un packet de manière agressive
@@ -572,37 +588,31 @@ func NATTraversal(conn *net.UDPConn, peerAddr string, ipv4 bool, privateKey *ecd
 		fmt.Println("Error while resolving the peer address : ", err)
 		return false
 	}
+	OkSend <- true
 
-	SendNatTraversalRequest(conn, utils.AddrServeur)
-
-	conn.SetReadDeadline(time.Time{})
-	buf := make([]byte, 1024)
-	size, _, err := conn.ReadFrom(buf)
-	if err != nil {
-		fmt.Printf("Error while trying to read the received data from the peer address %s: %s", peerAddr, err)
-		return false
-	}
-
-	timeout := time.Now().Add(1 * time.Minute)
-	for {
-		// Si pingRequest, pingReply + SUCCES DE LA TRAVERSEEEE
-		if buf[4] == utils.PingRequest {
-			SendPingReply(conn, dst, binary.BigEndian.Uint32(buf[0:4]))
-			if utils.Debug {
-				fmt.Println("FÉLICITATIONS !!! SUCCÈS DE LA TRAVERSEEEE !!!!")
-			}
-			return true
-		} else if time.Now().After(timeout) {
-			// Sinon, attente pendant 1 minute, si toujours rien .....ECHOUE
-			if utils.Debug {
-				fmt.Println("E-CHOU-EEEEEEE...échec de la traversée !!!!")
-			}
-			return false
-		} else {
-			peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
-			HandleRequest(conn, peerAddrUDP, buf[:size], privateKey)
-		}
-	}
+	SendNatTraversalRequest(conn, dst, privateKey)
+	return true
+	// buf := make([]byte, 1024)
+	// timeout := time.Now().Add(1 * time.Minute)
+	//for {
+	//	// Si pingRequest, pingReply + SUCCES DE LA TRAVERSEEEE
+	//	if buf[4] == utils.PingRequest {
+	//		//SendPingReply(conn, dst, binary.BigEndian.Uint32(buf[0:4]))
+	//		if utils.Debug {
+	//			fmt.Println("FÉLICITATIONS !!! SUCCÈS DE LA TRAVERSEEEE !!!!")
+	//		}
+	//		return true
+	//	} else if time.Now().After(timeout) {
+	//		// Sinon, attente pendant 1 minute, si toujours rien .....ECHOUE
+	//		if utils.Debug {
+	//			fmt.Println("E-CHOU-EEEEEEE...échec de la traversée !!!!")
+	//		}
+	//		return false
+	//	} else {
+	//		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
+	//		HandleRequest(conn, peerAddrUDP, buf, privateKey)
+	//	}
+	//}
 
 	// *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
 }

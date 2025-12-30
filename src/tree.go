@@ -157,7 +157,6 @@ func FindFic(node utils.Node, hash []byte) []string {
 	} else {
 		fmt.Println("Euhhhh... Error while searching for this specific hash...")
 	}
-
 	return files
 }
 
