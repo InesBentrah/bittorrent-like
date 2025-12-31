@@ -64,7 +64,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		case <-time.After(time.Duration(RTT) * time.Second):
 			if RTT == utils.RTTseuil {
 				log.Println(" SendRequest : Reach to max waiting time of Reply")
-				utils.ChDeleteRq <- key
+				delete(utils.FenetreSended, key)
 				return nil
 			} else {
 				RTT = RTT * 2
@@ -131,7 +131,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			if utils.Debug {
 				log.Println("h(data)==hashReply")
 			}
-			return data
+			return data[1:]
 
 		case utils.ReplyError:
 			log.Println("Message Error", buffer[7+length:])

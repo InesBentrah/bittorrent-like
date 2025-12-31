@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"crypto/ecdsa"
 	"encoding/binary"
 	"fmt"
@@ -28,33 +27,6 @@ var fistAdd = true
 var connCommu *net.UDPConn = nil
 var CurrPeerConnected *utils.Peer = nil
 var CurrList map[string][]byte = nil
-
-func ThreadControl() {
-	for {
-
-		select {
-		case rq := <-utils.ChWriteToControl:
-			idstr := fmt.Sprintf("%d", rq.Idrq)
-			utils.FenetreSended[idstr+":"+rq.DestAddr] = make(chan utils.Datagramme)
-			rq.Oksend <- true
-		case rp := <-utils.ChListenToControl:
-			id := binary.BigEndian.Uint32(rp.Data[0:4])
-			idstr := fmt.Sprintf("%d", id)
-			log.Println("Control receive rp", idstr)
-
-			key := string(idstr) + ":" + rp.SenderAddr.String()
-			value, ok := utils.FenetreSended[key]
-			if ok {
-				value <- rp
-			}
-			delete(utils.FenetreSended, key)
-		case rqTodelete := <-utils.ChDeleteRq:
-			delete(utils.FenetreSended, rqTodelete)
-		}
-
-	}
-
-}
 
 func ThreadListener(conn *net.UDPConn) {
 	log.Println("*** ThreadListener ***")
@@ -214,21 +186,6 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
 
-		go func() {
-			for {
-				time.Sleep(10 * time.Minute)
-				if src.Subscribe(utils.Username, publicKey) {
-					fmt.Println("Succeed to publish key")
-					ok, _ := HandShake(utils.ServerName, conn)
-					if !ok {
-						log.Fatal("Can't reach server")
-					} else {
-						fmt.Println("HANSHAKE SUCCEED")
-					}
-				}
-			}
-		}()
-
 		go ThreadListener(conn)
 
 		go ThreadHandlerRquest(conn)
@@ -242,17 +199,23 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 			fmt.Println("HANSHAKE SUCCEED")
 			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 			go src.KeepAlive(conn, peerAddr)
+
 			go func() {
 				for {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
-						fmt.Println("Published the key")
-					} else {
-						fmt.Println("Not published ")
+						fmt.Println("Succeed to publish key")
+						utils.RemovePeerConnected(utils.Server.Name)
+						ok, _ := HandShake(utils.ServerName, conn)
+						if !ok {
+							log.Fatal("Can't reach server")
+						} else {
+							fmt.Println("HANSHAKE SUCCEED")
+						}
 					}
 				}
-
 			}()
+
 		}
 
 		const data = `
@@ -297,6 +260,35 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 
 }
 
+func uploadFiles(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
+		return
+	}
+
+	const data = `
+		<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Choisir un fichier</title>
+</head>
+<body>
+  <h2>Partager des fichiers</h2>
+
+  <form action="/share-files" method="post"  enctype="multipart/form-data">
+    <input type="file" id="files" name="files" multiple />
+    <br><br>
+    <button type="submit">Envoyer</button>
+  </form>
+
+</body>
+</html>
+`
+	fmt.Fprintf(w, data)
+
+}
+
 func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
@@ -325,7 +317,6 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			panic(err)
 		}
 		fistAdd = false
-
 	}
 
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
@@ -368,7 +359,20 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "✅ %s → %s<br>", original, dstPath)
 	}
 
-	fmt.Fprintf(w, `<form action="/share-files" method="post">
+	files, err := os.ReadDir("./uploads")
+	if err != nil {
+		log.Fatal(err)
+	}
+	var filesnames []string
+
+	for _, file := range files {
+		fmt.Println(file.Name())
+		filesnames = append(filesnames, "./uploads/"+file.Name())
+	}
+	fmt.Println("filenames", filesnames)
+	utils.Root = src.CreateTree(filesnames)
+
+	fmt.Fprintf(w, `<form action="/upload-files" method="post">
   <button type="submit">go back to choose another files to update</button>
 </form> `)
 
@@ -383,6 +387,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
 		return
 	}
+
 	peers := src.GetPeersList()
 	const data = `<!DOCTYPE html>
 			<html>
@@ -489,109 +494,98 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	// http.HandleFunc("/name-get", nameGet)
-	// http.HandleFunc("/subcribe-name", subscribeName)
-	// http.HandleFunc("/share-files", uploadHandler)
-	// http.HandleFunc("/StartExchange", choosePersonneToExchange)
-	// http.HandleFunc("/Handshake", handshakeHandler)
+	http.HandleFunc("/name-get", nameGet)
+	http.HandleFunc("/subcribe-name", subscribeName)
+	http.HandleFunc("/share-files", uploadHandler)
+	http.HandleFunc("/StartExchange", choosePersonneToExchange)
+	http.HandleFunc("/Handshake", handshakeHandler)
+	http.HandleFunc("/upload-files", uploadFiles)
 
-	// err := http.ListenAndServe(":8080", nil)
-	// log.Fatal("ListenAndServe: ", err)
+	err := http.ListenAndServe(":8080", nil)
+	log.Fatal("ListenAndServe: ", err)
 
-	// boucle to enter a peername
-	scan := bufio.NewScanner(os.Stdin)
-	for {
-		fmt.Print("Enter a peername to subscribe please :")
-		scan.Scan()
-		utils.Username = scan.Text()
-		fmt.Println("You enter name \"" + utils.Username + "\"")
-		if src.Subscribe(utils.Username, publicKey) {
+	/*
+		// boucle to enter a peername
+		scan := bufio.NewScanner(os.Stdin)
+		for {
+			fmt.Print("Enter a peername to subscribe please :")
+			scan.Scan()
+			utils.Username = scan.Text()
+			fmt.Println("You enter name \"" + utils.Username + "\"")
+			if src.Subscribe(utils.Username, publicKey) {
+				go func() {
+					for {
+						time.Sleep(10 * time.Minute)
+						if src.Subscribe(utils.Username, publicKey) {
+							fmt.Println("Succeed to publish key")
+						}
+					}
+				}()
+				break
+			} else {
+				fmt.Println("The name has already used , try an another")
+			}
+		}
+
+		//utils.Root = src.ChooseRoot()
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
+		if err != nil {
+			log.Fatal("After ListenUDP", err)
+		}
+		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+
+		//go ThreadControl()
+
+		go ThreadListener(conn)
+
+		go ThreadHandlerRquest(conn)
+
+		//Hanshake avec le serveur
+		ok, peerAddr := HandShake(utils.ServerName, conn)
+		if !ok {
+			log.Fatal("Can't reach server")
+		} else {
+			fmt.Println("HANSHAKE SUCCEED")
+			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
+			go src.KeepAlive(conn, peerAddr)
 			go func() {
 				for {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
-						fmt.Println("Succeed to publish key")
+						fmt.Println("Published the key")
+						HandShake(utils.ServerName, conn)
+					} else {
+						fmt.Println("Not published ")
 					}
 				}
+
 			}()
-			break
-		} else {
-			fmt.Println("The name has already used , try an another")
 		}
-	}
 
-	//utils.Root = src.ChooseRoot()
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
-	if err != nil {
-		log.Fatal("After ListenUDP", err)
-	}
-	fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
-
-	//go ThreadControl()
-
-	go ThreadListener(conn)
-
-	go ThreadHandlerRquest(conn)
-
-	//Hanshake avec le serveur
-	ok, peerAddr := HandShake(utils.ServerName, conn)
-	if !ok {
-		log.Fatal("Can't reach server")
-	} else {
-		fmt.Println("HANSHAKE SUCCEED")
-		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
-		go src.KeepAlive(conn, peerAddr)
+		//* thread pour clean les peer non connecter
 		go func() {
+			timeSleep := 2 * time.Minute
+			minTime := time.Now().Add(3 * time.Minute)
 			for {
-				time.Sleep(10 * time.Minute)
-				if src.Subscribe(utils.Username, publicKey) {
-					fmt.Println("Published the key")
-					HandShake(utils.ServerName, conn)
-				} else {
-					fmt.Println("Not published ")
+				time.Sleep(timeSleep)
+				utils.CleanPeerConnected()
+				minTime = time.Now().Add(3 * time.Minute)
+				for _, peer := range utils.PeersConnected {
+					if peer.ExpireTime.Before(minTime) {
+						minTime = peer.ExpireTime
+					}
 				}
+				timeSleep = time.Until(minTime)
 			}
 
 		}()
-	}
+		listPeer := src.GetPeersList()
 
-	//* thread pour clean les peer non connecter
-	go func() {
-		timeSleep := 2 * time.Minute
-		minTime := time.Now().Add(3 * time.Minute)
-		for {
-			time.Sleep(timeSleep)
-			utils.CleanPeerConnected()
-			minTime = time.Now().Add(3 * time.Minute)
-			for _, peer := range utils.PeersConnected {
-				if peer.ExpireTime.Before(minTime) {
-					minTime = peer.ExpireTime
-				}
-			}
-			timeSleep = time.Until(minTime)
+		fmt.Println("List of peers : ")
+		for _, item := range listPeer {
+			fmt.Println(item)
 		}
 
-	}()
-	listPeer := src.GetPeersList()
-
-	fmt.Println("List of peers : ")
-	for _, item := range listPeer {
-		fmt.Println(item)
-	}
-
-	/*fmt.Print("Enter a peername to exchange please :")
-	scan.Scan()
-	i := scan.Text()
-
-	fmt.Println(src.GetPeerAdresses(utils.Username))
-	//pAddr := src.GetPeerAdresses(i)
-
-	//HandShake(i, conn)
-
-	for {
-
-	} */for {
-
-	}
+	*/
 
 }

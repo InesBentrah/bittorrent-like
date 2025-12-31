@@ -11,7 +11,8 @@ import (
 )
 
 func GetHashOfNode(node utils.Node) [32]byte {
-	return sha256.Sum256(node.Content)
+	data := append([]byte{byte(node.Type)}, node.Content...)
+	return sha256.Sum256(data)
 }
 
 func GetContentFile(file *os.File, index int64) []byte {
@@ -30,17 +31,17 @@ func GetContentFile(file *os.File, index int64) []byte {
 	return data[:size]
 }
 
-func CreateChunk(file *os.File, index int) utils.Node {
+func CreateChunk(file *os.File, index int64) utils.Node {
 	return utils.Node{
 		Type:    utils.CHUNK,
-		Content: GetContentFile(file, int64(index)),
+		Content: GetContentFile(file, index),
 	}
 }
 
-func CreateBig(file *os.File, size int) utils.Node {
+func CreateBig(file *os.File, size int64) utils.Node {
 	var hash []byte
 
-	for treated := 0; treated < size; treated += 1024 {
+	for treated := int64(0); treated < size; treated += 1024 {
 		chunkHash := GetHashOfNode(CreateChunk(file, treated))
 		hash = append(hash, chunkHash[:]...)
 	}
@@ -112,13 +113,21 @@ func CreateNode(filename string) utils.Node {
 	info, _ := file.Stat()
 	if info.Size() <= 1024 {
 		return CreateChunk(file, 0)
-
-	} else if info.Size() <= (1024 * 32) {
-		return CreateBig(file, int(info.Size()))
-
 	} else {
-		fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
-		return utils.Node{}
+		var root utils.Node
+		var fistChunk bool = true
+		for treated := int64(0); treated < info.Size(); treated += 1024 {
+			chunk := CreateChunk(file, treated)
+			if fistChunk {
+				root = chunk
+				fistChunk = false
+			} else {
+				root = insererChunk(root, chunk)
+			}
+
+		}
+		return root
+
 	}
 }
 
@@ -207,4 +216,68 @@ func ContentFile(name string) []byte {
 	}
 
 	return file
+}
+
+func insererChunkAux(root utils.Node, newnode utils.Node) (utils.Node, bool) {
+	h2 := GetHashOfNode(newnode)
+
+	if root.Type == utils.CHUNK {
+		h1 := GetHashOfNode(root)
+		return utils.Node{
+			Type:      utils.BIG,
+			Content:   append(h1[:], h2[:]...),
+			Childrens: []utils.Node{root, newnode},
+		}, true
+	} else if root.Type == utils.BIG {
+		if len(root.Childrens) >= 16 {
+			return root, false
+		} else {
+
+			root.Content = append(root.Content, h2[:]...)
+			root.Childrens = append(root.Childrens, newnode)
+			return root, true
+		}
+
+	}
+	return root, false
+}
+
+func insererChunk(root utils.Node, newnode utils.Node) utils.Node {
+	if root.Type == utils.CHUNK {
+		newRoot, _ := insererChunkAux(root, newnode)
+		return newRoot
+		//Type Big
+	} else {
+
+		// si c'est root
+		newRoot, ok := insererChunkAux(root, newnode)
+		if ok {
+			return newRoot
+		} else {
+			stack := []utils.Node{root}
+			var parent utils.Node
+			for {
+
+				if len(stack) <= 0 {
+					break
+				} else {
+					parent = stack[0]
+					stack = stack[1:]
+				}
+				for i, children := range parent.Childrens {
+					newChildren, ok := insererChunkAux(children, newnode)
+					if ok {
+						parent.Childrens[i] = newChildren
+						return root
+					}
+					stack = append(stack, children)
+				}
+
+			}
+			return root
+
+		}
+
+	}
+
 }

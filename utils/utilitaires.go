@@ -57,6 +57,15 @@ func GetPeerAddr(peername string) (string, bool) {
 
 }
 
+func RemovePeerConnected(peername string) bool {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
+	peeradr, ok := NameAddrConnect[peername]
+	delete(PeersConnected, peeradr)
+	return ok
+
+}
+
 func CleanPeerConnected() {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
