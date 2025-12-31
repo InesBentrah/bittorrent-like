@@ -229,7 +229,7 @@ func insererChunkAux(root utils.Node, newnode utils.Node) (utils.Node, bool) {
 			Childrens: []utils.Node{root, newnode},
 		}, true
 	} else if root.Type == utils.BIG {
-		if len(root.Childrens) >= 16 {
+		if len(root.Childrens) >= 32 {
 			return root, false
 		} else {
 
@@ -276,6 +276,35 @@ func insererChunk(root utils.Node, newnode utils.Node) utils.Node {
 			}
 			return root
 
+		}
+
+	}
+
+}
+
+func PrintNode(deepth int, node utils.Node) {
+	fmt.Println("deepth : ", deepth, ",", "type", node.Type)
+
+}
+
+func PrintArbre(root utils.Node) {
+	stack := []utils.NodeWithDepth{utils.NodeWithDepth{
+		Value: root,
+		Depth: 0,
+		Index: 0,
+	},
+	}
+
+	for {
+		if len(stack) <= 0 {
+			break
+		}
+		curr := stack[0]
+		stack = stack[1:]
+		for i, children := range curr.Value.Childrens {
+			fmt.Print("pere ", curr.Index, ": ")
+			PrintNode(curr.Depth, children)
+			stack = append(stack, utils.NodeWithDepth{Value: children, Depth: curr.Depth + 1, Index: i})
 		}
 
 	}

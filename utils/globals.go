@@ -43,6 +43,12 @@ type Node struct {
 	Childrens []Node
 }
 
+type NodeWithDepth struct {
+	Value Node
+	Depth int
+	Index int
+}
+
 type Directory struct {
 	name     []string
 	Children []Node

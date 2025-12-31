@@ -494,7 +494,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	http.HandleFunc("/name-get", nameGet)
+	/*http.HandleFunc("/name-get", nameGet)
 	http.HandleFunc("/subcribe-name", subscribeName)
 	http.HandleFunc("/share-files", uploadHandler)
 	http.HandleFunc("/StartExchange", choosePersonneToExchange)
@@ -502,7 +502,7 @@ func main() {
 	http.HandleFunc("/upload-files", uploadFiles)
 
 	err := http.ListenAndServe(":8080", nil)
-	log.Fatal("ListenAndServe: ", err)
+	log.Fatal("ListenAndServe: ", err) */
 
 	/*
 		// boucle to enter a peername
@@ -587,5 +587,9 @@ func main() {
 		}
 
 	*/
+
+	fmt.Println("--- Test 2 (binary file of 100M) --- Big ---")
+	node := src.CreateNode("randomfile")
+	src.PrintArbre(node)
 
 }
