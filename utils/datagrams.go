@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"encoding/binary"
+	"log"
 	"net"
 )
 
@@ -58,9 +59,9 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte, secret []byte) []byte {
+func GetDatum(id uint32, reply bool, accept bool, hash []byte, value []byte, secret []byte) []byte {
 	lHash := len(hash)
-
+	log.Println("size of hash :", lHash)
 	if reply && accept {
 		lValue := len(value)
 		msg := make([]byte, 4+1+2+lHash+lValue)
@@ -69,10 +70,10 @@ func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte, sec
 		msg[4] = DataReply
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash+lValue))
-		copy(msg[7:], hash)
+		copy(msg[7:7+lHash], hash)
 
 		// Si on veut tenter l'encryption
-		// copy(msg[7+lHash:], Encryption(value, secret))
+		// copy(msg[7+32:], Encryption(value, secret))
 		copy(msg[7+lHash:], value)
 
 		return msg
@@ -87,7 +88,7 @@ func GetDatum(id uint32, reply bool, accept bool, hash string, value []byte, sec
 		}
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash))
-		copy(msg[7:], hash)
+		copy(msg[7:7+lHash], hash)
 
 		return msg
 	}

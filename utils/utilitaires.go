@@ -2,11 +2,14 @@ package utils
 
 import (
 	"crypto/rand"
+	"fmt"
+	"io"
 	"net"
+	"os"
 	"time"
 )
 
-/* *** Peers, Mutex and ID request *** */
+/* *** Peers, Mutex, file's manipulation and ID request *** */
 
 func GenereNewID() []byte {
 	id := make([]byte, 4)
@@ -73,4 +76,71 @@ func CleanPeerConnected() {
 		delete(PeersConnected, adr)
 		delete(NameAddrConnect, name)
 	}
+}
+
+func CreateFileFromContent(fileName string, data []byte) bool {
+	_, err := os.Stat("Downloads")
+	if err != nil && os.IsNotExist(err) {
+		fmt.Println("=>> Creation du dossier")
+		os.Mkdir("Downloads", 0755)
+	}
+
+	fic, err := os.Create("Downloads/" + fileName)
+	if err != nil {
+		fmt.Printf("%q\n", fileName)
+		fmt.Println("(CreateFileFromContent) Error while creating the file named "+fileName+" : ", err)
+		return false
+	}
+	defer fic.Close()
+
+	_, err = fic.Write(data)
+	if err != nil {
+		fmt.Println("(CreateFileFromContent) Error while writing the file named "+fileName+" : ", err)
+		return false
+	}
+
+	return true
+}
+
+func ContentFile(name string) []byte {
+	file, err := os.ReadFile(name)
+	if err == os.ErrNotExist {
+		fmt.Println("Error while opening the non existing file %s", name)
+		return nil
+	}
+	if err != nil {
+		fmt.Println("(ContentFile) Error while opening the file %s : ", name, err)
+		return nil
+	}
+
+	return file
+}
+
+func CopyFile(src string, dst string) bool {
+	fic, err := os.Open(src)
+	if err != nil {
+		fmt.Println("(copyFileOpen) Error while opening the file %s : ", src, err)
+		return false
+	}
+	defer fic.Close()
+
+	_, err = os.Stat(dst)
+	if err != nil && os.IsNotExist(err) {
+		os.Mkdir("out", 0755)
+	}
+
+	fic2, err := os.Create(dst)
+	if err != nil {
+		fmt.Println("(copyFileCreate)Error while creating the file %s : ", dst, err)
+		return false
+	}
+	defer fic2.Close()
+
+	_, err = io.Copy(fic2, fic)
+	if err != nil {
+		fmt.Println("(copyFileCopy)Error while copying the file %s to %s : ", src, dst, err)
+		return false
+	}
+
+	return true
 }

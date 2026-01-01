@@ -48,6 +48,7 @@ type Peer struct {
 	CryptoKey      *ecdh.PublicKey
 	Adresse        string
 	ExpireTime     time.Time
+	Intermediaire  bool
 	sendHelloRq    bool
 	receiveHelloRq bool
 	Secret         []byte
@@ -79,7 +80,7 @@ Liste des extensions disponibles :
 */
 
 // *** revoir si c'est la bonne manière de remplir le champs pour Hello
-const Nbr_extensions = 1
+const Nbr_extensions = (1 << 1) | (1 << 2)
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
@@ -112,4 +113,6 @@ var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
 const TestTree = false
 const ThreadDebug = false
-const Debug = true
+const Debug = false
+
+const InteractionTerminal = true

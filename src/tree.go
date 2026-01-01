@@ -4,14 +4,18 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"protocoles-internet/utils"
+	"strings"
 )
 
 func GetHashOfNode(node utils.Node) [32]byte {
-	return sha256.Sum256(node.Content)
+	content := append([]byte{byte(node.Type)}, node.Content...)
+	return sha256.Sum256(content)
 }
 
 func GetContentFile(file *os.File, index int64) []byte {
@@ -58,7 +62,9 @@ func CreateDirectory(filesnames []string) utils.Node {
 		tmp := make([]byte, 64)
 		// Nom du fichier sur 32 bits
 		nameFormatted := make([]byte, 32)
-		copy(nameFormatted, filename)
+
+		correctFilename := filepath.Base(filename)
+		copy(nameFormatted, correctFilename)
 
 		// Hache du noeud des fichiers
 		nodeHash := GetHashOfNode(CreateNode(filename))
@@ -157,14 +163,15 @@ func FindFic(node utils.Node, hash []byte) []string {
 	} else {
 		fmt.Println("Euhhhh... Error while searching for this specific hash...")
 	}
+
 	return files
 }
 
-func ChooseRoot() utils.Node {
-	scanner := bufio.NewScanner(os.Stdin)
+func ChooseRoot(scanner *bufio.Scanner) utils.Node {
 	var files []string
 	var file string
 	var reponse string
+	var nbrFic int
 
 	for {
 		fmt.Print("Enter the path of the file to add it to your root : ")
@@ -173,6 +180,7 @@ func ChooseRoot() utils.Node {
 
 		if file != "" {
 			files = append(files, file)
+			nbrFic++
 		}
 
 		fmt.Println()
@@ -192,19 +200,41 @@ func ChooseRoot() utils.Node {
 		}
 	}
 
-	return CreateTree(files)
+	if utils.InteractionTerminal {
+		fmt.Println("Vous avez la possibilité de retrouver vos fichiers plus facilement ^v^ !")
+		fmt.Println("En les copiant dans le dossier \"out\", est ce que cela vous convient o_o ? (y/n) ")
+
+		scanner.Scan()
+		reponse = scanner.Text()
+		ok := reponse == "y"
+
+		if ok {
+			files = copieToOut(files)
+		}
+	}
+	return CreateTree(files[nbrFic:])
 }
 
-func ContentFile(name string) []byte {
-	file, err := os.ReadFile(name)
-	if err == os.ErrNotExist {
-		fmt.Println("Error while opening the non existing file %s", name)
-		return nil
-	}
-	if err != nil {
-		fmt.Println("Error while opening the file %s : ", name, err)
-		return nil
+func copieToOut(files []string) []string {
+	newFiles := make([]string, len(files))
+	for _, file := range files {
+		name := strings.Split(file, "/")
+		s := "out/" + name[len(name)-1]
+		newFiles = append(newFiles, s)
+		utils.CopyFile(file, s)
 	}
 
-	return file
+	return newFiles
+}
+
+func CreateFileFromData(datagramReceived []byte, nameFile string) {
+	fmt.Println("*** CreateFileFromData ***")
+
+	// infos de la data
+	lenHashReceived := binary.BigEndian.Uint16(datagramReceived[5:7])
+	valueReceived := datagramReceived[7+32+1 : 7+lenHashReceived] // contient la value
+	//valueReceived := datagramReceived[7+32-1 : 7+lenHashReceived] // pour le test
+
+	fmt.Println("FileName asked : ", nameFile)
+	utils.CreateFileFromContent(nameFile, valueReceived)
 }

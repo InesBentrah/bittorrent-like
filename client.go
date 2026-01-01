@@ -468,11 +468,11 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 	CurrPeerConnected = &peer
 	CurrList = make(map[string][]byte)
 	log.Println("Send Root")
-	root := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
+	root, n := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
 	log.Println("Send Root")
 
-	data := src.SendDatumRequest(connCommu, peer.Adresse, root, peer.Key)
-
+	tmp, l := src.SendDatumRequest(connCommu, peer.Adresse, "", root[7:7+n], peer.Key, false)
+	data := tmp[7+32 : 7+l]
 	cpt := 0
 	for {
 		entry := data[cpt : cpt+64]
@@ -489,105 +489,133 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	// http.HandleFunc("/name-get", nameGet)
-	// http.HandleFunc("/subcribe-name", subscribeName)
-	// http.HandleFunc("/share-files", uploadHandler)
-	// http.HandleFunc("/StartExchange", choosePersonneToExchange)
-	// http.HandleFunc("/Handshake", handshakeHandler)
+	if !utils.InteractionTerminal {
+		http.HandleFunc("/name-get", nameGet)
+		http.HandleFunc("/subcribe-name", subscribeName)
+		http.HandleFunc("/share-files", uploadHandler)
+		http.HandleFunc("/StartExchange", choosePersonneToExchange)
+		http.HandleFunc("/Handshake", handshakeHandler)
 
-	// err := http.ListenAndServe(":8080", nil)
-	// log.Fatal("ListenAndServe: ", err)
+		err := http.ListenAndServe(":8080", nil)
+		log.Fatal("ListenAndServe: ", err)
+	} else {
+		// boucle to enter a peername
+		scan := bufio.NewScanner(os.Stdin)
+		for {
+			fmt.Print("Enter a peername to subscribe please :")
+			scan.Scan()
+			utils.Username = scan.Text()
+			fmt.Println("You enter name \"" + utils.Username + "\"")
+			if src.Subscribe(utils.Username, publicKey) {
+				go func() {
+					for {
+						time.Sleep(10 * time.Minute)
+						if src.Subscribe(utils.Username, publicKey) {
+							fmt.Println("Succeed to publish key")
+						}
+					}
+				}()
+				break
+			} else {
+				fmt.Println("The name has already used , try an another")
+			}
+		}
 
-	// boucle to enter a peername
-	scan := bufio.NewScanner(os.Stdin)
-	for {
-		fmt.Print("Enter a peername to subscribe please :")
-		scan.Scan()
-		utils.Username = scan.Text()
-		fmt.Println("You enter name \"" + utils.Username + "\"")
-		if src.Subscribe(utils.Username, publicKey) {
+		//utils.Root = src.ChooseRoot()
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
+		if err != nil {
+			log.Fatal("After ListenUDP", err)
+		}
+		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+
+		//go ThreadControl()
+
+		go ThreadListener(conn)
+
+		go ThreadHandlerRquest(conn)
+
+		//Hanshake avec le serveur
+		ok, peerAddr := HandShake(utils.ServerName, conn)
+		if !ok {
+			log.Fatal("Can't reach server")
+		} else {
+			fmt.Println("HANSHAKE SUCCEED")
+			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
+			go src.KeepAlive(conn, peerAddr)
 			go func() {
 				for {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
-						fmt.Println("Succeed to publish key")
+						fmt.Println("Published the key")
+						HandShake(utils.ServerName, conn)
+					} else {
+						fmt.Println("Not published ")
 					}
 				}
+
 			}()
-			break
-		} else {
-			fmt.Println("The name has already used , try an another")
 		}
-	}
 
-	//utils.Root = src.ChooseRoot()
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
-	if err != nil {
-		log.Fatal("After ListenUDP", err)
-	}
-	fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
-
-	//go ThreadControl()
-
-	go ThreadListener(conn)
-
-	go ThreadHandlerRquest(conn)
-
-	//Hanshake avec le serveur
-	ok, peerAddr := HandShake(utils.ServerName, conn)
-	if !ok {
-		log.Fatal("Can't reach server")
-	} else {
-		fmt.Println("HANSHAKE SUCCEED")
-		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
-		go src.KeepAlive(conn, peerAddr)
+		//* thread pour clean les peer non connecter
 		go func() {
+			timeSleep := 2 * time.Minute
+			minTime := time.Now().Add(3 * time.Minute)
 			for {
-				time.Sleep(10 * time.Minute)
-				if src.Subscribe(utils.Username, publicKey) {
-					fmt.Println("Published the key")
-				} else {
-					fmt.Println("Not published ")
+				time.Sleep(timeSleep)
+				utils.CleanPeerConnected()
+				minTime = time.Now().Add(3 * time.Minute)
+				for _, peer := range utils.PeersConnected {
+					if peer.ExpireTime.Before(minTime) {
+						minTime = peer.ExpireTime
+					}
 				}
+				timeSleep = time.Until(minTime)
 			}
 
 		}()
-	}
+		listPeer := src.GetPeersList()
 
-	//* thread pour clean les peer non connecter
-	go func() {
-		timeSleep := 2 * time.Minute
-		minTime := time.Now().Add(3 * time.Minute)
-		for {
-			time.Sleep(timeSleep)
-			utils.CleanPeerConnected()
-			minTime = time.Now().Add(3 * time.Minute)
-			for _, peer := range utils.PeersConnected {
-				if peer.ExpireTime.Before(minTime) {
-					minTime = peer.ExpireTime
-				}
-			}
-			timeSleep = time.Until(minTime)
+		fmt.Println("List of peers : ")
+		for _, item := range listPeer {
+			fmt.Println(item)
 		}
 
-	}()
-	listPeer := src.GetPeersList()
+		fmt.Println("*** Recherche de la clé public du serveur ***")
+		Server := utils.FindPeer(utils.AddrServeur.String(), utils.PeersConnected)
+		if Server == nil {
+			fmt.Println("Echec de la recherche de la clé du serveur !!!")
+			return
+		}
 
-	fmt.Println("List of peers : ")
-	for _, item := range listPeer {
-		fmt.Println(item)
-	}
+		keyServer := Server.Key
 
-	fmt.Print("Enter a peername to exchange please :")
-	scan.Scan()
-	i := scan.Text()
+		fmt.Println("*** Demande du root ***")
+		data, n := src.SendRootRequest(conn, Server.Adresse, keyServer)
+		if len(data) == 0 {
+			fmt.Println("Echec de la recupération de la réponse....")
+			return
+		}
 
-	fmt.Println(src.GetPeerAdresses(utils.Username))
-	pAddr := src.GetPeerAdresses(i)
+		fmt.Println("*** Envoie de la demande ***")
+		buf, x := src.SendDatumRequest(conn, Server.Adresse, "", data[7:7+n], Server.Key, false)
 
-	src.NATTraversal(conn, pAddr[0], privateKey)
+		// hash := buf[7 : 7+32]
+		value := buf[7+32 : 7+x]
+		fmt.Println("Taille du datagram : ", x)
 
-	for {
+		fmt.Println("*** Preparation de la demande du fichier n°1 ***")
+		fmt.Println("Recuperation du nom du fichier demandé")
+		fmt.Println("Nom du fichier : ", string(value[0+64:32+64]))
 
+		for buf[4] == utils.DataReply {
+			if buf[7+32] == utils.CHUNK {
+				src.SendDatumRequest(conn, Server.Adresse, string(value[0+64:64+32]), value[32+1+64:64+64+1], Server.Key, true)
+			} else {
+				buf, x = src.SendDatumRequest(conn, Server.Adresse, "", buf[7:7+n], Server.Key, false)
+			}
+		}
+		for {
+
+		}
 	}
 }

@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strings"
 	"testing"
 )
 
 var files = []string{"res/fic1.bin", "res/fic2.bin", "res/fic3.bin", "res/text1.txt"}
 
-func printNode(node utils.Node) []byte {
+func PrintNode(node utils.Node) []byte {
 	fmt.Println("Type : ", node.Type)
 	fmt.Println("Content : ", node.Content)
 	fmt.Println("Size of content : ", len(node.Content))
@@ -32,7 +34,7 @@ func Test1Chunk(t *testing.T) {
 	fmt.Println("--- Test 1 (binary file of 1024o) --- Chunk ---")
 	node := src.CreateNode(files[0])
 	if utils.TestTree {
-		printNode(node)
+		PrintNode(node)
 	}
 
 	if len(node.Content) != int(info.Size()) {
@@ -53,7 +55,7 @@ func Test2Big(t *testing.T) {
 	fmt.Println("--- Test 2 (binary file of 1028o) --- Big ---")
 	node := src.CreateNode(files[1])
 	if utils.TestTree {
-		printNode(node)
+		PrintNode(node)
 	}
 
 	// Sachant que la taille est de 1028o et que chaque 1024 devient 32o après hachage...
@@ -65,11 +67,11 @@ func Test2Big(t *testing.T) {
 func Test3Hash(t *testing.T) {
 	tab1 := src.CreateNode(files[1])
 	if utils.TestTree {
-		printNode(tab1)
+		PrintNode(tab1)
 	}
 	tab2 := src.CreateNode(files[1])
 	if utils.TestTree {
-		printNode(tab2)
+		PrintNode(tab2)
 	}
 
 	fmt.Println("--- Test 3 bis --- is the hash of a Big correct (*_*) ??? ---")
@@ -91,7 +93,7 @@ func Test4Chunk(t *testing.T) {
 	fmt.Println("--- Test 4 (binary file of 1000o) --- Chunk ---")
 	node := src.CreateNode(files[2])
 	if utils.TestTree {
-		printNode(node)
+		PrintNode(node)
 	}
 
 	if len(node.Content) != int(info.Size()) {
@@ -103,24 +105,29 @@ func Test5Directory(t *testing.T) {
 	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
 	tree := src.CreateTree(files)
 	if utils.TestTree {
-		printNode(tree)
+		PrintNode(tree)
 	}
 
-	var hashageContents = 32 * 4
+	var hashageContents = 64 * len(files)
 
-	if len(tree.Content) != (hashageContents * 2) {
-		t.Errorf("Wrong size of the content...")
+	for i := 0; i < hashageContents; i += 64 {
+		nameFile := string(bytes.Trim(tree.Content[i:i+32], "\x00"))
+
+		correctFileName := filepath.Base(files[i/64])
+		if !strings.EqualFold(nameFile, correctFileName) {
+			t.Errorf("Wrong name of the file, found : %s, expected : %s", nameFile, correctFileName)
+		}
 	}
 }
 
 func Test6HashDirectory(t *testing.T) {
 	tab3 := src.CreateTree(files)
 	if utils.TestTree {
-		printNode(tab3)
+		PrintNode(tab3)
 	}
 	tab4 := src.CreateTree(files)
 	if utils.TestTree {
-		printNode(tab4)
+		PrintNode(tab4)
 	}
 
 	fmt.Println("--- Test 6 --- is the hash correct (*_*) ??? ---")
@@ -139,7 +146,7 @@ func Test7Chunk(t *testing.T) {
 
 	node := src.CreateNode(files[3])
 	if utils.TestTree {
-		printNode(node)
+		PrintNode(node)
 	}
 
 	fmt.Println("--- Test 7 (file) --- Big ---")
@@ -151,7 +158,7 @@ func Test7Chunk(t *testing.T) {
 func Test8FindFic(t *testing.T) {
 	node := src.CreateTree(files)
 	if utils.TestTree {
-		printNode(node)
+		PrintNode(node)
 	}
 
 	res := src.FindFic(node, node.Content)
@@ -175,3 +182,19 @@ func Test9ChooseRoot(t *testing.T) {
 	}
 }
 */
+
+func Test10CreateCopyFromDatum(t *testing.T) {
+	node := src.CreateNode(files[3])
+
+	id := uint32(123456789)
+	fic := utils.ContentFile(files[3])
+
+	hashPseudoReceived := utils.GetDatum(id, true, true, node.Content, fic, nil)
+
+	// ne marchera pas car le type du noeud n'est pas dans le hash
+	src.CreateFileFromData(hashPseudoReceived, "text1.txt")
+
+	if !bytes.Equal(fic, utils.ContentFile("Downloads/text1.txt")) {
+		t.Errorf("Files should be equal, got different")
+	}
+}
