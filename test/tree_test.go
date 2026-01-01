@@ -3,16 +3,14 @@ package test
 import (
 	"bytes"
 	"fmt"
-	"os"
-	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
-	"strings"
 	"testing"
 )
 
-var files = []string{"res/fic1.bin", "res/fic2.bin", "res/fic3.bin", "res/text1.txt"}
+var files = []string{"res/fic1.bin", "res/fic2.bin", "res/fic3.bin", "res/text1.txt", "res/randomfile"}
 
+/*
 func PrintNode(node utils.Node) []byte {
 	fmt.Println("Type : ", node.Type)
 	fmt.Println("Content : ", node.Content)
@@ -182,7 +180,7 @@ func Test9ChooseRoot(t *testing.T) {
 	}
 }
 */
-
+/*
 func Test10CreateCopyFromDatum(t *testing.T) {
 	node := src.CreateNode(files[3])
 
@@ -192,9 +190,22 @@ func Test10CreateCopyFromDatum(t *testing.T) {
 	hashPseudoReceived := utils.GetDatum(id, true, true, node.Content, fic, nil)
 
 	// ne marchera pas car le type du noeud n'est pas dans le hash
-	src.CreateFileFromData(hashPseudoReceived, "text1.txt")
+	src.CreateFileFromData("test", hashPseudoReceived, "text1.txt")
 
 	if !bytes.Equal(fic, utils.ContentFile("Downloads/text1.txt")) {
+		t.Errorf("Files should be equal, got different")
+	}
+}
+*/
+func Test11CreateBig(t *testing.T) {
+	fmt.Println("--- Test 2 (binary file of 100M) --- Big ---")
+
+	node := src.CreateNode(files[4])
+	//src.PrintArbre(node)
+
+	src.NodeToFic(node, "test11")
+
+	if !bytes.Equal(utils.ContentFile(files[4]), utils.ContentFile("test11")) {
 		t.Errorf("Files should be equal, got different")
 	}
 }

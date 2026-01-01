@@ -60,6 +60,15 @@ func GetPeerAddr(peername string) (string, bool) {
 
 }
 
+func RemovePeerConnected(peername string) bool {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
+	peeradr, ok := NameAddrConnect[peername]
+	delete(PeersConnected, peeradr)
+	return ok
+
+}
+
 func CleanPeerConnected() {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
@@ -78,14 +87,20 @@ func CleanPeerConnected() {
 	}
 }
 
-func CreateFileFromContent(fileName string, data []byte) bool {
+func CreateFileFromContent(peerName string, fileName string, data []byte) bool {
 	_, err := os.Stat("Downloads")
 	if err != nil && os.IsNotExist(err) {
 		fmt.Println("=>> Creation du dossier")
 		os.Mkdir("Downloads", 0755)
 	}
 
-	fic, err := os.Create("Downloads/" + fileName)
+	_, err = os.Stat("Downloads" + "/" + peerName)
+	if err != nil && os.IsNotExist(err) {
+		fmt.Println("=>> Creation du dossier")
+		os.Mkdir("Downloads"+"/"+peerName, 0755)
+	}
+
+	fic, err := os.Create("Downloads/" + peerName + "/" + fileName)
 	if err != nil {
 		fmt.Printf("%q\n", fileName)
 		fmt.Println("(CreateFileFromContent) Error while creating the file named "+fileName+" : ", err)

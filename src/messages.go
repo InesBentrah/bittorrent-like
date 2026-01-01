@@ -65,7 +65,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		case <-time.After(time.Duration(RTT) * time.Second):
 			if RTT == utils.RTTseuil {
 				log.Println(" SendRequest : Reach to max waiting time of Reply")
-				utils.ChDeleteRq <- key
+				delete(utils.FenetreSended, key)
 				return nil, -1
 			} else {
 				RTT = RTT * 2
@@ -136,7 +136,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			if utils.Debug {
 				log.Println("h(data)==hashReply")
 			}
-
 			return buffer, int(length)
 
 		case utils.ReplyError:
@@ -245,7 +244,7 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, nameFile string, hash 
 
 		if tmp {
 			nameFileCleaned := strings.Trim(nameFile, "\x00")
-			CreateFileFromData(data, nameFileCleaned[1:])
+			CreateFileFromData(peer.Name, data, nameFileCleaned[1:])
 		}
 		<-OkSend
 		return data, x

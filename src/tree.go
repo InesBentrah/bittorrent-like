@@ -7,15 +7,17 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"protocoles-internet/utils"
 	"strings"
+	"sync"
 )
 
 func GetHashOfNode(node utils.Node) [32]byte {
-	content := append([]byte{byte(node.Type)}, node.Content...)
-	return sha256.Sum256(content)
+	data := append([]byte{byte(node.Type)}, node.Content...)
+	return sha256.Sum256(data)
 }
 
 func GetContentFile(file *os.File, index int64) []byte {
@@ -34,24 +36,30 @@ func GetContentFile(file *os.File, index int64) []byte {
 	return data[:size]
 }
 
-func CreateChunk(file *os.File, index int) utils.Node {
+func CreateChunk(file *os.File, index int64) utils.Node {
+	fmt.Println("create chunk")
 	return utils.Node{
 		Type:    utils.CHUNK,
-		Content: GetContentFile(file, int64(index)),
+		Content: GetContentFile(file, index),
 	}
 }
 
-func CreateBig(file *os.File, size int) utils.Node {
+func CreateBig(file *os.File, size int64, startindex int64) utils.Node {
 	var hash []byte
 
-	for treated := 0; treated < size; treated += 1024 {
-		chunkHash := GetHashOfNode(CreateChunk(file, treated))
+	childrens := []utils.Node{}
+	for treated := startindex; treated < startindex+size; treated += 1024 {
+		chunk := CreateChunk(file, treated)
+		chunkHash := GetHashOfNode(chunk)
+		childrens = append(childrens, chunk)
 		hash = append(hash, chunkHash[:]...)
 	}
+	fmt.Println("CreateBig :", len(childrens))
 
 	return utils.Node{
-		Type:    utils.BIG,
-		Content: hash,
+		Type:      utils.BIG,
+		Content:   hash,
+		Childrens: childrens,
 	}
 }
 
@@ -101,6 +109,16 @@ func CreateBigDirectory(filesnames []string) utils.Node {
 	}
 }
 
+func CreateNodeAux(file *os.File, size int64, startindex int64) utils.Node {
+	if size <= 1024 {
+		return CreateChunk(file, startindex)
+	} else if size <= (1024 * 32) {
+		return CreateBig(file, size, startindex)
+	}
+	return utils.Node{}
+
+}
+
 func CreateNode(filename string) utils.Node {
 	file, err := os.Open(filename)
 
@@ -118,29 +136,115 @@ func CreateNode(filename string) utils.Node {
 	info, _ := file.Stat()
 	if info.Size() <= 1024 {
 		return CreateChunk(file, 0)
-
 	} else if info.Size() <= (1024 * 32) {
-		return CreateBig(file, int(info.Size()))
-
+		return CreateBig(file, info.Size(), 0)
+		// >= 1 Big
 	} else {
-		fmt.Println("Error while opening the file %s : ", filename, " -> size too big !!!")
-		return utils.Node{}
+		var wg sync.WaitGroup
+		var startindex int64 = 0
+		chunkBig := int64(1024 * 32)
+		size := int64(info.Size())
+		totalBig := (size + chunkBig - 1) / chunkBig
+		tabNode := make([]utils.Node, totalBig)
+
+		fmt.Println("Totalbig ", totalBig)
+
+		sizenode := chunkBig
+		for i := int64(0); i < totalBig; i++ {
+
+			wg.Add(1)
+
+			go func(i int64, index int64, sizeNode int64) {
+				defer wg.Done()
+				tabNode[i] = CreateNodeAux(file, sizeNode, index)
+				fmt.Println("thread ", i, "startindex", index, "size ", sizeNode)
+			}(i, startindex, sizenode)
+			startindex += chunkBig
+			if startindex+chunkBig <= size {
+				sizenode = chunkBig
+			} else {
+				sizenode = size - startindex
+			}
+		}
+		wg.Wait()
+
+		tabNode = TabToNode(tabNode)
+
+		root := utils.Node{
+			Type: utils.BIG,
+		}
+
+		for _, children := range tabNode {
+			root.Childrens = append(root.Childrens, children)
+			h := GetHashOfNode(children)
+			root.Content = append(root.Content, h[:]...)
+		}
+		return root
 	}
 }
 
-func CreateTree(filesnames []string) utils.Node {
-	if len(filesnames) <= 16 {
-		return CreateDirectory(filesnames)
+func TabToNode(tabNode []utils.Node) []utils.Node {
+	var wg sync.WaitGroup
 
-	} else if len(filesnames) > 16 && len(filesnames) <= (32*16) {
-		return CreateBigDirectory(filesnames)
+	for len(tabNode) > 32 {
+		size := (len(tabNode) + 32 - 1) / 32
+		temp := make([]utils.Node, size)
+		for i := 0; i < size; i++ {
+			n := (i + 1) * 32
+			if n > len(tabNode) {
+				n = len(tabNode)
+			}
+			tab := append([]utils.Node{}, tabNode[i*32:n]...)
+			wg.Add(1)
+			go func(tabt []utils.Node, i int) {
+				defer wg.Done()
+				if len(tabt) >= 2 {
+					temp[i] = utils.Node{
+						Type: utils.BIG,
+					}
 
-	} else {
+					for _, children := range tabt {
+						temp[i].Childrens = append(temp[i].Childrens, children)
+						h := GetHashOfNode(children)
+						temp[i].Content = append(temp[i].Content, h[:]...)
 
-		fmt.Println("Error : ", filesnames, " -> too many files !!!")
-		return utils.Node{}
+					}
+
+				} else {
+					temp[i] = tabt[0]
+				}
+
+			}(tab, i)
+		}
+		wg.Wait()
+
+		tabNode = temp
+
 	}
+	return tabNode
+}
 
+func NodeToFic(root utils.Node, filename string) {
+	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
+	if err != nil {
+		log.Fatal(err)
+	}
+	stack := []utils.Node{root}
+	var curr utils.Node
+	for {
+		if len(stack) <= 0 {
+			break
+		} else {
+			curr = stack[0]
+			stack = stack[1:]
+		}
+		for _, children := range curr.Childrens {
+			if children.Type == utils.CHUNK {
+				file.Write(children.Content)
+			}
+			stack = append(stack, children)
+		}
+	}
 }
 
 func FindFic(node utils.Node, hash []byte) []string {
@@ -219,6 +323,7 @@ func copieToOut(files []string) []string {
 	newFiles := make([]string, len(files))
 	for _, file := range files {
 		name := strings.Split(file, "/")
+
 		s := "out/" + name[len(name)-1]
 		newFiles = append(newFiles, s)
 		utils.CopyFile(file, s)
@@ -227,7 +332,11 @@ func copieToOut(files []string) []string {
 	return newFiles
 }
 
-func CreateFileFromData(datagramReceived []byte, nameFile string) {
+func CreateTree(files []string) utils.Node {
+	return utils.Node{}
+}
+
+func CreateFileFromData(namePeer string, datagramReceived []byte, nameFile string) {
 	fmt.Println("*** CreateFileFromData ***")
 
 	// infos de la data
@@ -236,5 +345,98 @@ func CreateFileFromData(datagramReceived []byte, nameFile string) {
 	//valueReceived := datagramReceived[7+32-1 : 7+lenHashReceived] // pour le test
 
 	fmt.Println("FileName asked : ", nameFile)
-	utils.CreateFileFromContent(nameFile, valueReceived)
+	utils.CreateFileFromContent(namePeer, nameFile, valueReceived)
+}
+
+func insererChunkAux(root utils.Node, newnode utils.Node) (utils.Node, bool) {
+	h2 := GetHashOfNode(newnode)
+
+	if root.Type == utils.CHUNK {
+		h1 := GetHashOfNode(root)
+		return utils.Node{
+			Type:      utils.BIG,
+			Content:   append(h1[:], h2[:]...),
+			Childrens: []utils.Node{root, newnode},
+		}, true
+	} else if root.Type == utils.BIG {
+		if len(root.Childrens) >= 32 {
+			return root, false
+		} else {
+
+			root.Content = append(root.Content, h2[:]...)
+			root.Childrens = append(root.Childrens, newnode)
+			return root, true
+		}
+
+	}
+	return root, false
+}
+
+func AddChunkIntoBig(root utils.Node, newnode utils.Node) utils.Node {
+	if root.Type == utils.CHUNK {
+		newRoot, _ := insererChunkAux(root, newnode)
+		return newRoot
+		//Type Big
+	} else {
+
+		// si c'est root
+		newRoot, ok := insererChunkAux(root, newnode)
+		if ok {
+			return newRoot
+		} else {
+			stack := []utils.Node{root}
+			var parent utils.Node
+			for {
+
+				if len(stack) <= 0 {
+					break
+				} else {
+					parent = stack[0]
+					stack = stack[1:]
+				}
+				for i, children := range parent.Childrens {
+					newChildren, ok := insererChunkAux(children, newnode)
+					if ok {
+						parent.Childrens[i] = newChildren
+						return root
+					}
+					stack = append(stack, children)
+				}
+
+			}
+			return root
+
+		}
+
+	}
+
+}
+
+func PrintNode(deepth int, node utils.Node) {
+	fmt.Println("deepth : ", deepth, ",", "type", node.Type)
+
+}
+
+func PrintArbre(root utils.Node) {
+	stack := []utils.NodeWithDepth{utils.NodeWithDepth{
+		Value: root,
+		Depth: 0,
+		Index: 0,
+	},
+	}
+
+	for {
+		if len(stack) <= 0 {
+			break
+		}
+		curr := stack[0]
+		stack = stack[1:]
+		for i, children := range curr.Value.Childrens {
+			fmt.Print("pere ", curr.Index, ": ")
+			PrintNode(curr.Depth, children)
+			stack = append(stack, utils.NodeWithDepth{Value: children, Depth: curr.Depth + 1, Index: i})
+		}
+
+	}
+
 }

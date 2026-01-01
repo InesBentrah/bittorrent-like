@@ -29,33 +29,6 @@ var connCommu *net.UDPConn = nil
 var CurrPeerConnected *utils.Peer = nil
 var CurrList map[string][]byte = nil
 
-func ThreadControl() {
-	for {
-
-		select {
-		case rq := <-utils.ChWriteToControl:
-			idstr := fmt.Sprintf("%d", rq.Idrq)
-			utils.FenetreSended[idstr+":"+rq.DestAddr] = make(chan utils.Datagramme)
-			rq.Oksend <- true
-		case rp := <-utils.ChListenToControl:
-			id := binary.BigEndian.Uint32(rp.Data[0:4])
-			idstr := fmt.Sprintf("%d", id)
-			log.Println("Control receive rp", idstr)
-
-			key := string(idstr) + ":" + rp.SenderAddr.String()
-			value, ok := utils.FenetreSended[key]
-			if ok {
-				value <- rp
-			}
-			delete(utils.FenetreSended, key)
-		case rqTodelete := <-utils.ChDeleteRq:
-			delete(utils.FenetreSended, rqTodelete)
-		}
-
-	}
-
-}
-
 func ThreadListener(conn *net.UDPConn) {
 	log.Println("*** ThreadListener ***")
 
@@ -214,21 +187,6 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
 
-		go func() {
-			for {
-				time.Sleep(10 * time.Minute)
-				if src.Subscribe(utils.Username, publicKey) {
-					fmt.Println("Succeed to publish key")
-					ok, _ := HandShake(utils.ServerName, conn)
-					if !ok {
-						log.Fatal("Can't reach server")
-					} else {
-						fmt.Println("HANSHAKE SUCCEED")
-					}
-				}
-			}
-		}()
-
 		go ThreadListener(conn)
 
 		go ThreadHandlerRquest(conn)
@@ -242,17 +200,23 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 			fmt.Println("HANSHAKE SUCCEED")
 			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 			go src.KeepAlive(conn, peerAddr)
+
 			go func() {
 				for {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
-						fmt.Println("Published the key")
-					} else {
-						fmt.Println("Not published ")
+						fmt.Println("Succeed to publish key")
+						utils.RemovePeerConnected(utils.Server.Name)
+						ok, _ := HandShake(utils.ServerName, conn)
+						if !ok {
+							log.Fatal("Can't reach server")
+						} else {
+							fmt.Println("HANSHAKE SUCCEED")
+						}
 					}
 				}
-
 			}()
+
 		}
 
 		const data = `
@@ -297,6 +261,35 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 
 }
 
+func uploadFiles(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
+		return
+	}
+
+	const data = `
+		<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Choisir un fichier</title>
+</head>
+<body>
+  <h2>Partager des fichiers</h2>
+
+  <form action="/share-files" method="post"  enctype="multipart/form-data">
+    <input type="file" id="files" name="files" multiple />
+    <br><br>
+    <button type="submit">Envoyer</button>
+  </form>
+
+</body>
+</html>
+`
+	fmt.Fprintf(w, data)
+
+}
+
 func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
@@ -325,7 +318,6 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			panic(err)
 		}
 		fistAdd = false
-
 	}
 
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
@@ -368,7 +360,20 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "✅ %s → %s<br>", original, dstPath)
 	}
 
-	fmt.Fprintf(w, `<form action="/share-files" method="post">
+	files, err := os.ReadDir("./uploads")
+	if err != nil {
+		log.Fatal(err)
+	}
+	var filesnames []string
+
+	for _, file := range files {
+		fmt.Println(file.Name())
+		filesnames = append(filesnames, "./uploads/"+file.Name())
+	}
+	fmt.Println("filenames", filesnames)
+	utils.Root = src.CreateTree(filesnames)
+
+	fmt.Fprintf(w, `<form action="/upload-files" method="post">
   <button type="submit">go back to choose another files to update</button>
 </form> `)
 
@@ -383,6 +388,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
 		return
 	}
+
 	peers := src.GetPeersList()
 	const data = `<!DOCTYPE html>
 			<html>
@@ -605,14 +611,15 @@ func main() {
 
 		fmt.Println("*** Preparation de la demande du fichier n°1 ***")
 		fmt.Println("Recuperation du nom du fichier demandé")
-		fmt.Println("Nom du fichier : ", string(value[0+64:32+64]))
+		fmt.Println("Nom du fichier : ", string(value[0:32]))
 
-		for buf[4] == utils.DataReply {
-			if buf[7+32] == utils.CHUNK {
-				src.SendDatumRequest(conn, Server.Adresse, string(value[0+64:64+32]), value[32+1+64:64+64+1], Server.Key, true)
-			} else {
-				buf, x = src.SendDatumRequest(conn, Server.Adresse, "", buf[7:7+n], Server.Key, false)
-			}
+		//for buf[4] == utils.DataReply {
+		if buf[4] == utils.DataReply {
+			//	if buf[7+32] == utils.CHUNK {
+			src.SendDatumRequest(conn, Server.Adresse, string(value[0:32]), value[32+1:64+1], Server.Key, true)
+			//	} else {
+			//		buf, x = src.SendDatumRequest(conn, Server.Adresse, "", buf[7:7+n], Server.Key, false)
+			//	}
 		}
 		for {
 

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-type ty int
+type ty byte
 
 const (
 	CHUNK        = 0
@@ -17,7 +17,7 @@ const (
 	BIGDIRECTORY = 3
 )
 
-type typeMessage int
+type typeMessage byte
 
 const (
 	Request              = 128
@@ -38,8 +38,20 @@ const (
 )
 
 type Node struct {
-	Type    ty
-	Content []byte
+	Type      ty
+	Content   []byte
+	Childrens []Node
+}
+
+type NodeWithDepth struct {
+	Value Node
+	Depth int
+	Index int
+}
+
+type Directory struct {
+	name     []string
+	Children []Node
 }
 
 type Peer struct {
@@ -104,10 +116,7 @@ var PeersMaintainConnection map[string]time.Time = make(map[string]time.Time)
 var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
 var FenetreReceive chan Datagramme = make(chan Datagramme, FenetreSize)
 
-var ChWriteToControl chan PaquetWToC = make(chan PaquetWToC, FenetreSize)
-var ChListenToControl chan Datagramme = make(chan Datagramme, FenetreSize)
 var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
-var ChDeleteRq chan string = make(chan string, 10)
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 

@@ -40,6 +40,7 @@ DESCRIPTION DU SERVEUR-CLIENT
     (reponse : liste d'adresses de sockets udp)
 
 
+
 FORMATS DES MESSAGES
 - 32 octets d'ID
 - 8 octets de Type
@@ -104,3 +105,7 @@ Exemple :
                                             )
                                         }
 
+
+
+// pour construire un fichier de grand taille 
+head -c 100M /dev/urandom > test/res/andomfile
