@@ -2,6 +2,7 @@ package utils
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net"
@@ -158,4 +159,10 @@ func CopyFile(src string, dst string) bool {
 	}
 
 	return true
+}
+
+func GetHashOfNode(node Node) []byte {
+	data := append([]byte{byte(node.Type)}, node.Content...)
+	res := sha256.Sum256(data)
+	return res[:]
 }

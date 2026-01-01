@@ -3,7 +3,6 @@ package src
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -14,11 +13,6 @@ import (
 	"strings"
 	"sync"
 )
-
-func GetHashOfNode(node utils.Node) [32]byte {
-	data := append([]byte{byte(node.Type)}, node.Content...)
-	return sha256.Sum256(data)
-}
 
 func GetContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
@@ -37,7 +31,9 @@ func GetContentFile(file *os.File, index int64) []byte {
 }
 
 func CreateChunk(file *os.File, index int64) utils.Node {
-	fmt.Println("create chunk")
+	if utils.TestTree {
+		fmt.Println("create chunk")
+	}
 	return utils.Node{
 		Type:    utils.CHUNK,
 		Content: GetContentFile(file, index),
@@ -50,11 +46,14 @@ func CreateBig(file *os.File, size int64, startindex int64) utils.Node {
 	childrens := []utils.Node{}
 	for treated := startindex; treated < startindex+size; treated += 1024 {
 		chunk := CreateChunk(file, treated)
-		chunkHash := GetHashOfNode(chunk)
+		chunkHash := utils.GetHashOfNode(chunk)
 		childrens = append(childrens, chunk)
 		hash = append(hash, chunkHash[:]...)
 	}
-	fmt.Println("CreateBig :", len(childrens))
+
+	if utils.TestTree {
+		fmt.Println("CreateBig :", len(childrens))
+	}
 
 	return utils.Node{
 		Type:      utils.BIG,
@@ -75,7 +74,7 @@ func CreateDirectory(filesnames []string) utils.Node {
 		copy(nameFormatted, correctFilename)
 
 		// Hache du noeud des fichiers
-		nodeHash := GetHashOfNode(CreateNode(filename))
+		nodeHash := utils.GetHashOfNode(CreateNode(filename))
 
 		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
 		tmp = append(nameFormatted, nodeHash[:]...)
@@ -101,7 +100,7 @@ func CreateBigDirectory(filesnames []string) utils.Node {
 
 		dir := CreateDirectory(filesnames[count : count+x])
 		childrens = append(childrens, dir)
-		tmp := GetHashOfNode(dir)
+		tmp := utils.GetHashOfNode(dir)
 		count += x
 		hash = append(hash, tmp[:]...)
 
@@ -184,7 +183,7 @@ func CreateNode(filename string) utils.Node {
 
 		for _, children := range tabNode {
 			root.Childrens = append(root.Childrens, children)
-			h := GetHashOfNode(children)
+			h := utils.GetHashOfNode(children)
 			root.Content = append(root.Content, h[:]...)
 		}
 		return root
@@ -213,7 +212,7 @@ func TabToNode(tabNode []utils.Node) []utils.Node {
 
 					for _, children := range tabt {
 						temp[i].Childrens = append(temp[i].Childrens, children)
-						h := GetHashOfNode(children)
+						h := utils.GetHashOfNode(children)
 						temp[i].Content = append(temp[i].Content, h[:]...)
 
 					}
@@ -255,8 +254,8 @@ func NodeToFic(root utils.Node, filename string) {
 	}
 }
 
-func FindFic(node utils.Node, hash []byte) []string {
-	var files []string = nil
+func FindFic(node utils.Node, hash []byte) string {
+	var nameFile string = ""
 	filesData := 64
 
 	if node.Type == utils.DIRECTORY {
@@ -266,7 +265,7 @@ func FindFic(node utils.Node, hash []byte) []string {
 			nameFile := string(bytes.Trim(nameFileBrut, "\x00"))
 
 			if bytes.Equal(hash, hashFile) {
-				files = append(files, string(nameFile))
+				return nameFile
 			}
 		}
 
@@ -276,7 +275,7 @@ func FindFic(node utils.Node, hash []byte) []string {
 		fmt.Println("Euhhhh... Error while searching for this specific hash...")
 	}
 
-	return files
+	return nameFile
 }
 
 func ChooseRoot(scanner *bufio.Scanner) utils.Node {
@@ -381,7 +380,7 @@ func CreateTree(files []string) utils.Node {
 
 		for _, children := range tabDir {
 			root.Childrens = append(root.Childrens, children)
-			h := GetHashOfNode(children)
+			h := utils.GetHashOfNode(children)
 			root.Content = append(root.Content, h[:]...)
 		}
 		return root
@@ -411,7 +410,7 @@ func TabToDir(tabDir []utils.Node) []utils.Node {
 
 					for _, children := range tabt {
 						temp[i].Childrens = append(temp[i].Childrens, children)
-						h := GetHashOfNode(children)
+						h := utils.GetHashOfNode(children)
 						temp[i].Content = append(temp[i].Content, h[:]...)
 
 					}
@@ -436,17 +435,16 @@ func CreateFileFromData(namePeer string, datagramReceived []byte, nameFile strin
 	// infos de la data
 	lenHashReceived := binary.BigEndian.Uint16(datagramReceived[5:7])
 	valueReceived := datagramReceived[7+32+1 : 7+lenHashReceived] // contient la value
-	//valueReceived := datagramReceived[7+32-1 : 7+lenHashReceived] // pour le test
 
 	fmt.Println("FileName asked : ", nameFile)
 	utils.CreateFileFromContent(namePeer, nameFile, valueReceived)
 }
 
 func insererChunkAux(root utils.Node, newnode utils.Node) (utils.Node, bool) {
-	h2 := GetHashOfNode(newnode)
+	h2 := utils.GetHashOfNode(newnode)
 
 	if root.Type == utils.CHUNK {
-		h1 := GetHashOfNode(root)
+		h1 := utils.GetHashOfNode(root)
 		return utils.Node{
 			Type:      utils.BIG,
 			Content:   append(h1[:], h2[:]...),
@@ -532,5 +530,18 @@ func PrintArbre(root utils.Node) {
 		}
 
 	}
+}
 
+func SearchFromHash(root utils.Node, hash []byte) (utils.Node, int) {
+	for _, node := range root.Childrens {
+		if bytes.Equal(node.Content, hash) {
+			return node, int(node.Type)
+		}
+
+		tmp, ty := SearchFromHash(node, hash)
+		if ty != -1 {
+			return tmp, ty
+		}
+	}
+	return utils.Node{}, -1
 }

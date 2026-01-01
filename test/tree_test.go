@@ -5,14 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strings"
 	"testing"
 )
 
-var files = []string{"res/fic1.bin", "res/fic2.bin", "res/fic3.bin", "res/text1.txt", "res/randomfile"}
+var files = []string{"res/fic1.bin", "res/fic2.bin", "res/fic3.bin", "res/text1.txt"}
 
-/*
 func PrintNode(node utils.Node) []byte {
 	fmt.Println("Type : ", node.Type)
 	fmt.Println("Content : ", node.Content)
@@ -155,6 +156,7 @@ func Test7Chunk(t *testing.T) {
 	}
 }
 
+/* a reecrire
 func Test8FindFic(t *testing.T) {
 	node := src.CreateTree(files)
 	if utils.TestTree {
@@ -162,13 +164,11 @@ func Test8FindFic(t *testing.T) {
 	}
 
 	res := src.FindFic(node, node.Content)
-	for i, s := range res {
-		if s != files[i] {
+		if res != files[i] {
 			t.Error("Not the name expected... x_x")
 		}
-	}
 }
-
+*/
 // Bon... Pas testable avec ce truc de testing.T donc faut avoir confiance...
 /*
 func Test9ChooseRoot(t *testing.T) {
@@ -182,37 +182,38 @@ func Test9ChooseRoot(t *testing.T) {
 	}
 }
 */
-/*
 func Test10CreateCopyFromDatum(t *testing.T) {
 	node := src.CreateNode(files[3])
 
 	id := uint32(123456789)
 	fic := utils.ContentFile(files[3])
 
-	hashPseudoReceived := utils.GetDatum(id, true, true, node.Content, fic, nil)
+	hash := utils.GetHashOfNode(node)
+
+	hashPseudoReceived := utils.GetDatum(id, true, true, int(node.Type), hash, fic, nil)
 
 	// ne marchera pas car le type du noeud n'est pas dans le hash
 	src.CreateFileFromData("test", hashPseudoReceived, "text1.txt")
 
-	if !bytes.Equal(fic, utils.ContentFile("Downloads/text1.txt")) {
+	if !bytes.Equal(fic, utils.ContentFile("Downloads/test/text1.txt")) {
 		t.Errorf("Files should be equal, got different")
 	}
 }
-*/
+
 func Test11CreateBig(t *testing.T) {
 	fmt.Println("--- Test 11 (binary file of 100M) --- Big ---")
 
 	cmd := exec.Command("bash", "-c", "head -c 100M /dev/urandom > res/randomfile")
 	cmd.Run()
-	node := src.CreateNode(files[4])
+	node := src.CreateNode("res/randomfile")
 	//src.PrintArbre(node)
 
 	src.NodeToFic(node, "test11")
 
-	if !bytes.Equal(utils.ContentFile(files[4]), utils.ContentFile("test11")) {
+	if !bytes.Equal(utils.ContentFile("res/randomfile"), utils.ContentFile("test11")) {
 		t.Errorf("Files should be equal, got different")
 	}
 
-	os.Remove(files[4])
+	os.Remove("res/randomfile")
 	os.Remove("test11")
 }

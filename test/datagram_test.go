@@ -75,7 +75,7 @@ func Test3PingRequest(t *testing.T) {
 func Test4DataRequest(t *testing.T) {
 	hash := []byte("test")
 	id := uint32(123456789)
-	dataRequest := utils.GetDatum(id, false, false, hash, nil, nil)
+	dataRequest := utils.GetDatum(id, false, false, -1, hash, nil, nil)
 
 	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
@@ -96,7 +96,7 @@ func Test5DataResponse(t *testing.T) {
 	id := uint32(123456789)
 	hashNode := src.GetHashOfNode(src.CreateNode("res/fic1.bin"))
 
-	dataRequest := utils.GetDatum(id, true, true, name, hashNode[:], TestSecret)
+	dataRequest := utils.GetDatum(id, true, true, name, -1, hashNode[:], TestSecret)
 
 	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])

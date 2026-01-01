@@ -4,7 +4,6 @@ import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"encoding/binary"
-	"log"
 	"net"
 )
 
@@ -59,26 +58,28 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, hash []byte, value []byte, secret []byte) []byte {
-	lHash := len(hash)
-	log.Println("size of hash :", lHash)
+func GetDatum(id uint32, reply bool, accept bool, typeNode int, hash []byte, value []byte, secret []byte) []byte {
 	if reply && accept {
 		lValue := len(value)
-		msg := make([]byte, 4+1+2+lHash+lValue)
+		msg := make([]byte, 7+32+1+lValue)
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = DataReply
 
-		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash+lValue))
-		copy(msg[7:7+lHash], hash)
+		binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
 
-		// Si on veut tenter l'encryption
-		// copy(msg[7+32:], Encryption(value, secret))
-		copy(msg[7+lHash:], value)
+		copy(msg[7:], hash)
+		msg[39] = byte(typeNode)
+
+		if typeNode == CHUNK && secret != nil {
+			copy(msg[7+32:], Encryption(value, secret))
+		} else {
+			copy(msg[40:], value)
+		}
 
 		return msg
 	} else {
-		msg := make([]byte, 4+1+2+lHash)
+		msg := make([]byte, 39)
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		if reply {
@@ -87,8 +88,9 @@ func GetDatum(id uint32, reply bool, accept bool, hash []byte, value []byte, sec
 			msg[4] = uint8(DataRequest)
 		}
 
-		binary.BigEndian.PutUint16(msg[5:7], uint16(lHash))
-		copy(msg[7:7+lHash], hash)
+		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
+
+		copy(msg[7:], hash)
 
 		return msg
 	}

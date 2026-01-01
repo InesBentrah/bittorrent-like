@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-type ty byte
+type TypeNode byte
 
 const (
 	CHUNK        = 0
@@ -38,7 +38,7 @@ const (
 )
 
 type Node struct {
-	Type      ty
+	Type      TypeNode
 	Content   []byte
 	Childrens []Node
 }
@@ -55,11 +55,12 @@ type Directory struct {
 }
 
 type Peer struct {
-	Name           string
-	Key            *ecdsa.PublicKey
-	CryptoKey      *ecdh.PublicKey
-	Adresse        string
-	ExpireTime     time.Time
+	Name       string
+	Key        *ecdsa.PublicKey
+	CryptoKey  *ecdh.PublicKey
+	Adresse    string
+	ExpireTime time.Time
+	// *** A METTRE EN PLACE ***
 	Intermediaire  bool
 	sendHelloRq    bool
 	receiveHelloRq bool
@@ -122,6 +123,6 @@ var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
 const TestTree = false
 const ThreadDebug = false
-const Debug = false
+const Debug = true
 
 const InteractionTerminal = true

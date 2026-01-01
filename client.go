@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -586,43 +587,83 @@ func main() {
 			fmt.Println(item)
 		}
 
-		fmt.Println("*** Recherche de la clé public du serveur ***")
-		Server := utils.FindPeer(utils.AddrServeur.String(), utils.PeersConnected)
-		if Server == nil {
-			fmt.Println("Echec de la recherche de la clé du serveur !!!")
-			return
-		}
+		tmp(conn, scan)
 
-		keyServer := Server.Key
-
-		fmt.Println("*** Demande du root ***")
-		data, n := src.SendRootRequest(conn, Server.Adresse, keyServer)
-		if len(data) == 0 {
-			fmt.Println("Echec de la recupération de la réponse....")
-			return
-		}
-
-		fmt.Println("*** Envoie de la demande ***")
-		buf, x := src.SendDatumRequest(conn, Server.Adresse, "", data[7:7+n], Server.Key, false)
-
-		// hash := buf[7 : 7+32]
-		value := buf[7+32 : 7+x]
-		fmt.Println("Taille du datagram : ", x)
-
-		fmt.Println("*** Preparation de la demande du fichier n°1 ***")
-		fmt.Println("Recuperation du nom du fichier demandé")
-		fmt.Println("Nom du fichier : ", string(value[0:32]))
-
-		//for buf[4] == utils.DataReply {
-		if buf[4] == utils.DataReply {
-			//	if buf[7+32] == utils.CHUNK {
-			src.SendDatumRequest(conn, Server.Adresse, string(value[0:32]), value[32+1:64+1], Server.Key, true)
-			//	} else {
-			//		buf, x = src.SendDatumRequest(conn, Server.Adresse, "", buf[7:7+n], Server.Key, false)
-			//	}
-		}
 		for {
 
 		}
 	}
+}
+
+func tmp(conn *net.UDPConn, scan *bufio.Scanner) {
+	fmt.Println("==>> Recherche de la clé public du serveur")
+	Server := utils.FindPeer(utils.AddrServeur.String(), utils.PeersConnected)
+	if Server == nil {
+		fmt.Println("Echec de la recherche de la clé du serveur !!!")
+		return
+	}
+
+	keyServer := Server.Key
+	// Demande du root du serveur
+	fmt.Println("==>> Demande du root ")
+	data, n := src.SendRootRequest(conn, Server.Adresse, keyServer)
+	if len(data) == 0 {
+		fmt.Println("Echec de la recupération de la réponse....")
+		return
+	}
+
+	// On envoie la demande des data du root reçu
+	fmt.Println("==>> Envoie de la demande")
+	buf, _ := src.SendDatumRequest(conn, Server.Adresse, "", data[7:7+n], Server.Key, false)
+
+	// On obtient la valeur dans l'intervalle [7+32, 7+x]
+	value := buf[7+32+1:]
+	//fmt.Println("Taille du datagram : ", x)
+
+	// On part maintenant du buffer à partir de l'indice du debut de valeur (donc à partir de 7+32+1)
+	fmt.Println("==>> Preparation de la demande du fichier n°2")
+	fmt.Println("Recuperation du nom du fichier demandé")
+
+	// On recupere le nom du noeud
+	i := 1
+	entry2 := value[i*64 : (i+1)*64]
+	fmt.Println("Nom du fichier : ", string(entry2[:32]))
+
+	tmp := buf
+
+	tmp, _ = src.SendDatumRequest(conn, Server.Adresse, "", entry2[32:], Server.Key, false)
+
+	for tmp[4] == utils.DataReply {
+		fmt.Println("dans la boucle")
+		//if buf[4] == utils.DataReply {
+		Value := tmp[7+32+1:]
+
+		if tmp[39] == utils.CHUNK {
+			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, string(entry2[32:]), Value[0:32], Server.Key, true)
+			fmt.Println("Type de noeud : ", tmp[39])
+		} else if tmp[39] == utils.DIRECTORY {
+			for i := 40; i < len(tmp); i += 64 {
+				fmt.Println((i / 64), ":", string(tmp[i:i+32]))
+			}
+
+			fmt.Println("Quel numéro de fichier voulez vous")
+			scan.Scan()
+			fic := scan.Bytes()
+			intFic, _ := strconv.Atoi(string(fic))
+			fmt.Println("Fichier demandé : ", intFic)
+			nameFile := string(tmp[40+(32*intFic) : 40+(32*intFic)+32])
+
+			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, string(nameFile), Value[0+(32*intFic):32+(32*intFic)], Server.Key, true)
+			fmt.Println("Type de noeud : ", tmp[39])
+		} else if tmp[39] == utils.BIGDIRECTORY {
+			tmp, _ = src.SendDatumRequest(conn, Server.Adresse, string(entry2[32:]), Value[0:32], Server.Key, false)
+			fmt.Println("==>> Hash demandé : ", Value[0:32])
+			fmt.Println("==>> Hash reçu : ", tmp[7:7+32])
+			fmt.Println("Type de noeud : ", tmp[39])
+		} else if tmp[39] == utils.BIG {
+			fmt.Println("TODO...")
+		}
+	}
+	fmt.Println("en dehird de la boucle")
+
 }
