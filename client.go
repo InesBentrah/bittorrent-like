@@ -590,6 +590,8 @@ func main() {
 
 	fmt.Println("--- Test 2 (binary file of 100M) --- Big ---")
 	node := src.CreateNode("randomfile")
-	src.PrintArbre(node)
+	//src.PrintArbre(node)
+
+	src.NodeToFic(node, "test11")
 
 }
