@@ -553,6 +553,7 @@ func main() {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
 						fmt.Println("Published the key")
+						utils.RemovePeerConnected(utils.ServerName)
 						HandShake(utils.ServerName, conn)
 					} else {
 						fmt.Println("Not published ")
