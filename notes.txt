@@ -108,4 +108,4 @@ Exemple :
 
 
 // pour construire un fichier de grand taille 
-head -c 100M /dev/urandom > test/res/andomfile
+head -c 100M /dev/urandom > test/res/randomfile

@@ -3,6 +3,8 @@ package test
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"os/exec"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
 	"testing"
@@ -198,8 +200,10 @@ func Test10CreateCopyFromDatum(t *testing.T) {
 }
 */
 func Test11CreateBig(t *testing.T) {
-	fmt.Println("--- Test 2 (binary file of 100M) --- Big ---")
+	fmt.Println("--- Test 11 (binary file of 100M) --- Big ---")
 
+	cmd := exec.Command("bash", "-c", "head -c 100M /dev/urandom > res/randomfile")
+	cmd.Run()
 	node := src.CreateNode(files[4])
 	//src.PrintArbre(node)
 
@@ -208,4 +212,7 @@ func Test11CreateBig(t *testing.T) {
 	if !bytes.Equal(utils.ContentFile(files[4]), utils.ContentFile("test11")) {
 		t.Errorf("Files should be equal, got different")
 	}
+
+	os.Remove(files[4])
+	os.Remove("test11")
 }
