@@ -92,20 +92,25 @@ func CreateBigDirectory(filesnames []string) utils.Node {
 	var hash []byte
 	count := 0
 
+	childrens := []utils.Node{}
 	for count < len(filesnames) {
 		x := 16
 		if count+x > len(filesnames) {
 			x = len(filesnames) - count
 		}
 
-		tmp := GetHashOfNode(CreateDirectory(filesnames[count : count+x]))
+		dir := CreateDirectory(filesnames[count : count+x])
+		childrens = append(childrens, dir)
+		tmp := GetHashOfNode(dir)
 		count += x
 		hash = append(hash, tmp[:]...)
+
 	}
 
 	return utils.Node{
-		Type:    utils.BIGDIRECTORY,
-		Content: hash,
+		Type:      utils.BIGDIRECTORY,
+		Content:   hash,
+		Childrens: childrens,
 	}
 }
 
@@ -116,19 +121,17 @@ func CreateNodeAux(file *os.File, size int64, startindex int64) utils.Node {
 		return CreateBig(file, size, startindex)
 	}
 	return utils.Node{}
-
 }
 
 func CreateNode(filename string) utils.Node {
 	file, err := os.Open(filename)
 
 	if err == os.ErrNotExist {
-		fmt.Println("Error while opening the non existing file %s", filename)
+		fmt.Printf("Error while opening the non existing file %s", filename)
 		return utils.Node{}
 	}
-
 	if err != nil {
-		fmt.Println("Error while opening the file %s : ", filename, err)
+		fmt.Printf("Error while opening the file %s : %s", filename, err)
 		return utils.Node{}
 	}
 	defer file.Close()
@@ -146,8 +149,10 @@ func CreateNode(filename string) utils.Node {
 		size := int64(info.Size())
 		totalBig := (size + chunkBig - 1) / chunkBig
 		tabNode := make([]utils.Node, totalBig)
+		if utils.Debug {
+			fmt.Println("Totalbig ", totalBig)
 
-		fmt.Println("Totalbig ", totalBig)
+		}
 
 		sizenode := chunkBig
 		for i := int64(0); i < totalBig; i++ {
@@ -157,7 +162,10 @@ func CreateNode(filename string) utils.Node {
 			go func(i int64, index int64, sizeNode int64) {
 				defer wg.Done()
 				tabNode[i] = CreateNodeAux(file, sizeNode, index)
-				fmt.Println("thread ", i, "startindex", index, "size ", sizeNode)
+				if utils.Debug {
+					fmt.Println("thread ", i, "startindex", index, "size ", sizeNode)
+
+				}
 			}(i, startindex, sizenode)
 			startindex += chunkBig
 			if startindex+chunkBig <= size {
@@ -333,7 +341,93 @@ func copieToOut(files []string) []string {
 }
 
 func CreateTree(files []string) utils.Node {
-	return utils.Node{}
+	if len(files) <= 16 {
+		return CreateDirectory(files)
+	} else if len(files) <= (16 * 32) {
+		return CreateBigDirectory(files)
+		//"Plus 1 bigD>1"
+	} else {
+		var wg sync.WaitGroup
+		var startindex int64 = 0
+		chunkBigDir := int64(16 * 32)
+		size := int64(len(files))
+		totalBigDir := (size + chunkBigDir - 1) / chunkBigDir
+		tabDir := make([]utils.Node, totalBigDir)
+		if utils.Debug {
+			fmt.Println("Totalbig ", totalBigDir)
+		}
+
+		sizenode := chunkBigDir
+		for i := int64(0); i < totalBigDir; i++ {
+			wg.Add(1)
+			go func(files []string) {
+				defer wg.Done()
+				tabDir[i] = CreateTree(files)
+			}(files[startindex : startindex+sizenode])
+			startindex += chunkBigDir
+			if startindex+chunkBigDir <= size {
+				sizenode = chunkBigDir
+			} else {
+				sizenode = size - startindex
+			}
+		}
+		wg.Wait()
+
+		tabDir = TabToDir(tabDir)
+
+		root := utils.Node{
+			Type: utils.BIGDIRECTORY,
+		}
+
+		for _, children := range tabDir {
+			root.Childrens = append(root.Childrens, children)
+			h := GetHashOfNode(children)
+			root.Content = append(root.Content, h[:]...)
+		}
+		return root
+
+	}
+}
+
+func TabToDir(tabDir []utils.Node) []utils.Node {
+	var wg sync.WaitGroup
+
+	for len(tabDir) > 32 {
+		size := (len(tabDir) + 32 - 1) / 32
+		temp := make([]utils.Node, size)
+		for i := 0; i < size; i++ {
+			n := (i + 1) * 32
+			if n > len(tabDir) {
+				n = len(tabDir)
+			}
+			tab := append([]utils.Node{}, tabDir[i*32:n]...)
+			wg.Add(1)
+			go func(tabt []utils.Node, i int) {
+				defer wg.Done()
+				if len(tabt) >= 2 {
+					temp[i] = utils.Node{
+						Type: utils.BIGDIRECTORY,
+					}
+
+					for _, children := range tabt {
+						temp[i].Childrens = append(temp[i].Childrens, children)
+						h := GetHashOfNode(children)
+						temp[i].Content = append(temp[i].Content, h[:]...)
+
+					}
+
+				} else {
+					temp[i] = tabt[0]
+				}
+
+			}(tab, i)
+		}
+		wg.Wait()
+
+		tabDir = temp
+
+	}
+	return tabDir
 }
 
 func CreateFileFromData(namePeer string, datagramReceived []byte, nameFile string) {
