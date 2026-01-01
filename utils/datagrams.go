@@ -160,6 +160,32 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
 	return msg
 }
 
+func GetChatMsg(id uint32, chatmsg string, privateKey *ecdsa.PrivateKey) []byte {
+	sizemsg := 1024 - len(Username) - 1 - 64 // 64 pour la signature
+	if len(chatmsg) > sizemsg {
+		log.Panic("msg too long need : len(msg)<=", sizemsg)
+	}
+	/* preparer la taille de msg */
+
+	chatmsgB := []byte(chatmsg)
+	chatmsgB[sizemsg-1] = 0
+	chatmsg = string(chatmsgB)
+
+	msgTosend := Username + ":" + chatmsg
+
+	length := uint16(len(msgTosend))
+	msg := make([]byte, 7+length)
+	binary.BigEndian.PutUint32(msg[0:4], id)
+
+	msg[4] = uint8(ChatRequest)
+
+	binary.BigEndian.PutUint16(msg[5:7], length)
+	copy(msg[7:], []byte(msgTosend))
+
+	return SignMessage(msg, privateKey)
+
+}
+
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
 	signature := MessageSignature(privateKey, msg)
 	//fmt.Println("signature", len(signature))

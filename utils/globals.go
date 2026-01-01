@@ -34,7 +34,8 @@ const (
 	NatTraversalRequest  = 4
 	NatTraversalRequest2 = 5
 	SecretRequest        = 6
-	SecretReply          = 7
+	SecretReply          = 134
+	ChatRequest          = 7
 )
 
 type Node struct {
