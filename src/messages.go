@@ -347,6 +347,13 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		} else {
 			return SendSecretReply(conn, senderAddr, data, id, privateKey)
 		}
+	case utils.ChatRequest:
+		if !okConnect {
+			return utils.ChatRequest
+		} else {
+
+			return SendChatMsgReply(conn, senderAddr, id, data)
+		}
 	default:
 		SendErrorReply(conn, senderAddr, id, "Message type unknown")
 		return int(typemsg)
@@ -532,6 +539,21 @@ func SendErrorReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, msg strin
 	return n
 }
 
+func SendChatMsgReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte) int {
+
+	peer, _ := utils.GetPeer(senderAddr.String())
+	key := peer.Key
+	length := binary.BigEndian.Uint16(data[5:7])
+	if !utils.VerifySignature(data[7+length:], key, data[:7+length]) {
+		log.Println("(HandleRequest) HelloRequest : Signature not match")
+		return -1
+	}
+	log.Println("Chat msg recv -> ", string(data[7:7+length]))
+
+	return SendPingReply(conn, senderAddr, id)
+
+}
+
 func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) []byte {
 	fmt.Println("*** SendNatTraversal ***")
 
@@ -603,6 +625,45 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	}
 
 	return n
+}
+
+func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey *ecdsa.PrivateKey) []byte {
+
+	if utils.Debug {
+		log.Println("SEND ChatMsg")
+	}
+	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
+	if err != nil {
+		log.Println("netResolveUDPAddr", err)
+		return nil
+	}
+
+	id := utils.GenereNewID()
+	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), message, privateKey)
+
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+	// faire la queue
+	OkSend <- true
+	data, _ := SendRequest(conn, destAddrUDP, nil, okreply, rq)
+	// Peut importe si le sendRequest est reussi ou pas ( car la retransmission est déja fait )
+	// à la fin de l'appel de sendRequest on considère que le request est terminé .
+	// liberer l'espace
+	<-OkSend
+	return data
+
+	/*
+
+
+		id := utils.GenereNewID()
+		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, utils.Username, privateKey)
+		okreply := func(codeReply uint8) bool {
+			return codeReply == utils.HelloReply
+		}
+
+	*/
+
 }
 
 func KeepAlive(conn *net.UDPConn, destAddr string) {
