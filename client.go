@@ -564,6 +564,11 @@ func main() {
 
 			}()
 		}
+		fmt.Println("addr enregistrer")
+		time.Sleep(1 * time.Second)
+		for _, addr := range src.GetPeerAdresses(utils.Username) {
+			fmt.Println(addr)
+		}
 
 		//* thread pour clean les peer non connecter
 		go func() {
@@ -584,22 +589,47 @@ func main() {
 		}()
 		listPeer := src.GetPeersList()
 
-		fmt.Println("List of peers : ")
-		for _, item := range listPeer {
-			fmt.Println(item)
+		var peer utils.Peer
+
+		// start to connect
+		connCommu = conn
+
+		for {
+			fmt.Println("List of peers : ")
+			for i, item := range listPeer {
+				fmt.Println(i, ":", item)
+			}
+			scan.Scan()
+			peername := scan.Text()
+			fmt.Println("peername choose :", peername)
+
+			addr, ok := utils.GetPeerAddr(peername)
+			if !ok {
+				ok, addr := HandShake(peername, connCommu)
+				if !ok {
+					log.Println("cant reach choose another ")
+				} else {
+					peer, _ = utils.GetPeer(addr)
+					break
+				}
+			} else {
+				peer, _ = utils.GetPeer(addr)
+				break
+			}
+
 		}
 
-		connCommu = conn
-		tmp1(conn, scan)
+		tmp1(conn, scan, &peer)
 
 		for {
 
 		}
 
 	}
+
 }
 
-func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
+func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	fmt.Println("==>> Recherche de la clé public du serveur")
 	Server := utils.FindPeer(utils.AddrServeur.String(), utils.PeersConnected)
 	if Server == nil {
@@ -607,20 +637,20 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 		return
 	}
 
-	keyServer := Server.Key
 	// Demande du root du serveur
 	fmt.Println("==>> Demande du root ")
-	tmp, _ := src.SendRootRequest(conn, Server.Adresse, keyServer)
+	tmp, _ := src.SendRootRequest(conn, peer.Adresse, peer.Key)
 	if len(tmp) == 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return
 	}
 
 	roohash := tmp[7 : 7+32]
+	println("roothash", string(roohash))
 
 	// get node rooot
 
-	tmp, _ = src.SendDatumRequest(conn, Server.Adresse, roohash, Server.Key)
+	tmp, _ = src.SendDatumRequest(conn, peer.Adresse, roohash, peer.Key)
 	if len(tmp) == 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return
@@ -659,13 +689,13 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 			fmt.Println("entryname not valid")
 			continue
 		} else {
-			tmp, _ = src.SendDatumRequest(conn, Server.Adresse, hash, Server.Key)
+			tmp, _ = src.SendDatumRequest(conn, peer.Adresse, hash, peer.Key)
 			if len(tmp) == 0 {
 				fmt.Println("Echec de la recupération de la réponse....")
 				return
 			}
 			if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
-				node := GetFile(tmp, Server)
+				node := GetFile(tmp, peer)
 				fmt.Println(node)
 				src.NodeToFic(node, entryname)
 			} else {
@@ -674,18 +704,6 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 		}
 
 	}
-
-	/*
-		if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
-			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, nameFile, Value[0:32], Server.Key, true)
-			fmt.Println("Type de noeud : ", tmp[39])
-		} else {
-
-
-		}
-
-		fmt.Println("en dehird de la boucle")
-	*/
 
 }
 
@@ -753,7 +771,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), Server *utils.Pee
 	}
 }
 
-func GetFile(dataReply []byte, Server *utils.Peer) *utils.Node {
+func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 	if dataReply[39] == utils.CHUNK {
 		return &utils.Node{
 			Type:    utils.CHUNK,
@@ -774,8 +792,8 @@ func GetFile(dataReply []byte, Server *utils.Peer) *utils.Node {
 			wg.Add(1)
 			go func(j int) {
 				defer wg.Done()
-				rp, _ := src.SendDatumRequest(connCommu, Server.Adresse, dataReply[i:i+32], Server.Key)
-				tabNode[j] = GetFile(rp, Server)
+				rp, _ := src.SendDatumRequest(connCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
+				tabNode[j] = GetFile(rp, peer)
 			}(j)
 			j++
 		}

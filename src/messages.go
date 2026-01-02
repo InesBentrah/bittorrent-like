@@ -45,7 +45,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	utils.MuFS.Unlock()
 	for {
 		if utils.Debug {
-			fmt.Println("(SendRequest) avant WriteTo")
+			fmt.Println("(SendRequest) avant WriteTo ", destAddr)
 		}
 		n, err := conn.WriteTo(request, destAddr)
 		if err != nil {
@@ -53,7 +53,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return nil, -1
 		}
 		if utils.Debug {
-			log.Println("(SendRequest) WriteTo n envoyé :", n, "& n to send :", len(request))
+			log.Println("(SendRequest) WriteTo n envoyé :", n, "& n to send :", len(request), ":", destAddr)
 		}
 
 		//Wait for a Reply
@@ -97,6 +97,11 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				fmt.Println(" SendRequest : id envoyé", idRq)
 				fmt.Println(" SendRequest : len msg", length)
 				fmt.Println(" SendRequest : typemsg", typemsg)
+			}
+
+			if len(buffer) != (7 + int(length) + 64) {
+				SendErrorReply(conn, destAddr, idReply, "length not correct")
+				return nil, -1
 			}
 
 			signature := buffer[7+length:]
@@ -429,8 +434,8 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey *ecdsa.PrivateKey) int {
 	fmt.Println("*** SendRootReply ***")
 
-	rootReply := utils.GetRoot(id, true, string(utils.Root.Content))
-	n, err := conn.Write(rootReply)
+	rootReply := utils.SignMessage(utils.GetRoot(id, true, string(utils.GetHashOfNode(*utils.Root))), privateKey)
+	n, err := conn.WriteTo(rootReply, senderAddr)
 
 	if utils.Debug {
 		log.Println("HandleRequest ROOTREPLY len(msg) send ", n)
@@ -585,7 +590,7 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 			log.Println("failed : Send KeepAlive to", destAddr)
 		}
 
-		min := time.Now().Add(5 * time.Minute)
+		min := time.Now().Add(3 * time.Minute)
 
 		for addr, expireTime := range utils.PeersMaintainConnection {
 			if expireTime.Before(min) {
@@ -608,7 +613,6 @@ func NATTraversal(conn *net.UDPConn, peerAddr string, privateKey *ecdsa.PrivateK
 
 	SendNatTraversalRequest(conn, dst, privateKey)
 
-	SendPingRequest(conn, peerAddr)
 	return true
 	// *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
 }
