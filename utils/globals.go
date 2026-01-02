@@ -40,7 +40,8 @@ const (
 type Node struct {
 	Type      TypeNode
 	Content   []byte
-	Childrens []Node
+	Childrens []*Node
+	Parent    *Node
 }
 
 type NodeWithDepth struct {
@@ -103,7 +104,7 @@ const RTTseuil int = 30
 var Server *Peer = nil
 var AddrServeur net.Addr = nil
 var Username string
-var Root Node
+var Root *Node
 
 var PeersConnected map[string]Peer = make(map[string]Peer)
 var NameAddrConnect map[string]string = make(map[string]string)

@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -478,7 +478,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 	root, n := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
 	log.Println("Send Root")
 
-	tmp, l := src.SendDatumRequest(connCommu, peer.Adresse, "", root[7:7+n], peer.Key, false)
+	tmp, l := src.SendDatumRequest(connCommu, peer.Adresse, root[7:7+n], peer.Key)
 	data := tmp[7+32 : 7+l]
 	cpt := 0
 	for {
@@ -587,15 +587,16 @@ func main() {
 			fmt.Println(item)
 		}
 
-		tmp(conn, scan)
+		tmp1(conn, scan)
 
 		for {
 
 		}
+
 	}
 }
 
-func tmp(conn *net.UDPConn, scan *bufio.Scanner) {
+func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 	fmt.Println("==>> Recherche de la clé public du serveur")
 	Server := utils.FindPeer(utils.AddrServeur.String(), utils.PeersConnected)
 	if Server == nil {
@@ -606,64 +607,172 @@ func tmp(conn *net.UDPConn, scan *bufio.Scanner) {
 	keyServer := Server.Key
 	// Demande du root du serveur
 	fmt.Println("==>> Demande du root ")
-	data, n := src.SendRootRequest(conn, Server.Adresse, keyServer)
-	if len(data) == 0 {
+	tmp, _ := src.SendRootRequest(conn, Server.Adresse, keyServer)
+	if len(tmp) == 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return
 	}
 
-	// On envoie la demande des data du root reçu
-	fmt.Println("==>> Envoie de la demande")
-	buf, _ := src.SendDatumRequest(conn, Server.Adresse, "", data[7:7+n], Server.Key, false)
+	roohash := tmp[7 : 7+32]
 
-	// On obtient la valeur dans l'intervalle [7+32, 7+x]
-	value := buf[7+32+1:]
-	//fmt.Println("Taille du datagram : ", x)
+	// get node rooot
 
-	// On part maintenant du buffer à partir de l'indice du debut de valeur (donc à partir de 7+32+1)
-	fmt.Println("==>> Preparation de la demande du fichier n°2")
-	fmt.Println("Recuperation du nom du fichier demandé")
+	tmp, _ = src.SendDatumRequest(conn, Server.Adresse, roohash, Server.Key)
+	if len(tmp) == 0 {
+		fmt.Println("Echec de la recupération de la réponse....")
+		return
+	}
 
-	// On recupere le nom du noeud
-	i := 1
-	entry2 := value[i*64 : (i+1)*64]
-	fmt.Println("Nom du fichier : ", string(entry2[:32]))
+	typeNode := tmp[39]
+	Value := tmp[40:]
 
-	tmp := buf
+	root := &utils.Node{
+		Type:    utils.TypeNode(typeNode),
+		Content: Value,
+	}
 
-	tmp, _ = src.SendDatumRequest(conn, Server.Adresse, "", entry2[32:], Server.Key, false)
+	curRoot := root
 
-	for tmp[4] == utils.DataReply {
-		fmt.Println("dans la boucle")
-		//if buf[4] == utils.DataReply {
-		Value := tmp[7+32+1:]
+	newtmp := true
+	var entries map[string]([]byte)
+	for {
+		if newtmp {
+			entries = make(map[string]([]byte))
+			GetEntries(tmp, entries, curRoot)
+			newtmp = false
+		}
 
-		if tmp[39] == utils.CHUNK {
-			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, string(entry2[32:]), Value[0:32], Server.Key, true)
+		index := 0
+		for name, _ := range entries {
+			fmt.Println(index, ":", name)
+			index++
+		}
+		fmt.Println("Enter a entryname to get")
+		scan.Scan()
+		entryname := scan.Text()
+		hash, ok := entries[entryname]
+		fmt.Println("file enter :", entryname)
+		if !ok {
+			fmt.Println("entryname not valid")
+			continue
+		} else {
+			tmp, _ = src.SendDatumRequest(conn, Server.Adresse, hash, Server.Key)
+			if len(tmp) == 0 {
+				fmt.Println("Echec de la recupération de la réponse....")
+				return
+			}
+			if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
+				node := GetFile(tmp)
+				fmt.Println(node)
+				src.NodeToFic(node, entryname)
+			} else {
+				newtmp = true
+			}
+		}
+
+	}
+
+	/*
+		if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
+			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, nameFile, Value[0:32], Server.Key, true)
 			fmt.Println("Type de noeud : ", tmp[39])
-		} else if tmp[39] == utils.DIRECTORY {
-			for i := 40; i < len(tmp); i += 64 {
-				fmt.Println((i / 64), ":", string(tmp[i:i+32]))
+		} else {
+
+
+		}
+
+		fmt.Println("en dehird de la boucle")
+	*/
+
+}
+
+func FindDirOfafile(filename string, root *utils.Node) (*utils.Node, bool) {
+	if root.Type == utils.CHUNK || root.Type == utils.BIG {
+		return nil, false
+	} else if root.Type == utils.DIRECTORY {
+		for i := 0; i < len(root.Content); i += 64 {
+			if string(root.Content[i:i+32]) == filename {
+				return root, true
+			}
+		}
+		return nil, false
+
+	} else {
+		for _, children := range root.Childrens {
+			parent, ok := FindDirOfafile(filename, children)
+			if ok {
+				return parent, true
+			}
+		}
+		return nil, false
+	}
+
+}
+
+func GetEntries(dataReply []byte, entries map[string]([]byte), root *utils.Node) {
+	if dataReply[39] == utils.DIRECTORY {
+		fmt.Println("AJOUTER DANS LE MAP")
+		for i := 40; i < len(dataReply); i += 64 {
+			entryname := string(dataReply[i : i+32])
+			entryname = strings.TrimRight(string(entryname), "\x00 ")
+			hash := dataReply[i+32 : i+64]
+			entries[entryname] = hash
+			root.Childrens = append(root.Childrens, nil)
+		}
+
+	} else if dataReply[39] == utils.BIGDIRECTORY {
+
+		var wg sync.WaitGroup
+
+		root.Childrens = make([]*utils.Node, len(dataReply)/32)
+
+		for i := 40; i < len(dataReply); i += 32 {
+
+			rp, _ := src.SendDatumRequest(connCommu, utils.Server.Adresse, dataReply[i:i+32], utils.Server.Key)
+			if rp[4] == utils.DataReply {
+
+				newnode := &utils.Node{
+					Type:    utils.TypeNode(rp[39]),
+					Content: rp[40:],
+				}
+				root.Childrens[i] = newnode
+				GetEntries(rp, entries, newnode)
 			}
 
-			fmt.Println("Quel numéro de fichier voulez vous")
-			scan.Scan()
-			fic := scan.Bytes()
-			intFic, _ := strconv.Atoi(string(fic))
-			fmt.Println("Fichier demandé : ", intFic)
-			nameFile := string(tmp[40+(32*intFic) : 40+(32*intFic)+32])
-
-			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, string(nameFile), Value[0+(32*intFic):32+(32*intFic)], Server.Key, true)
-			fmt.Println("Type de noeud : ", tmp[39])
-		} else if tmp[39] == utils.BIGDIRECTORY {
-			tmp, _ = src.SendDatumRequest(conn, Server.Adresse, string(entry2[32:]), Value[0:32], Server.Key, false)
-			fmt.Println("==>> Hash demandé : ", Value[0:32])
-			fmt.Println("==>> Hash reçu : ", tmp[7:7+32])
-			fmt.Println("Type de noeud : ", tmp[39])
-		} else if tmp[39] == utils.BIG {
-			fmt.Println("TODO...")
 		}
+		wg.Wait()
+	} else {
+		fmt.Println("not dir nor BigDir")
 	}
-	fmt.Println("en dehird de la boucle")
+}
 
+func GetFile(dataReply []byte) *utils.Node {
+	if dataReply[39] == utils.CHUNK {
+		return &utils.Node{
+			Type:    utils.CHUNK,
+			Content: dataReply[40:],
+		}
+
+	} else {
+
+		node := &utils.Node{
+			Type:    utils.BIG,
+			Content: dataReply[40:],
+		}
+		var wg sync.WaitGroup
+		tabNode := make([]*utils.Node, len(dataReply[40:])/32)
+
+		for i := 40; i < len(dataReply); i += 32 {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				rp, _ := src.SendDatumRequest(connCommu, utils.Server.Adresse, dataReply[i:i+32], utils.Server.Key)
+				tabNode[i] = GetFile(rp)
+			}(i)
+		}
+		wg.Wait()
+		node.Childrens = tabNode
+		return node
+
+	}
 }

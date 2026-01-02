@@ -10,7 +10,6 @@ import (
 	"log"
 	"net"
 	"protocoles-internet/utils"
-	"strings"
 	"time"
 )
 
@@ -100,17 +99,12 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				SendErrorReply(conn, destAddr, idReply, "bad Signature")
 			}
 
-			if typemsg == utils.RootReply {
-				fmt.Println("==>> c'est un rootReply")
-				return buffer, len(buffer) // *-* buffer[7 : 7+length]
-			} else {
-				return []byte{0}, 0
-			}
+			return buffer, len(buffer)
 
 		//PingReply
 		case utils.PingReply:
 			fmt.Println("==>> Reception d'un PingReply ")
-			return []byte{0}, 0
+			return buffer, len(buffer)
 
 		case utils.DataReply:
 			fmt.Println("==>> Reception d'un DataReply")
@@ -219,7 +213,7 @@ func SendRootRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.Pu
 	return data, n
 }
 
-func SendDatumRequest(conn *net.UDPConn, destAddr string, nameFile string, hash []byte, destPublicKey *ecdsa.PublicKey, tmp bool) ([]byte, int) {
+func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPublicKey *ecdsa.PublicKey) ([]byte, int) {
 	fmt.Println("*** SendDatumRequest ***")
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
@@ -238,18 +232,8 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, nameFile string, hash 
 		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, -1, hash, nil, peer.Secret)
 		OkSend <- true
 		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, DatumRq)
-
-		fmt.Println("data : ", data)
-
-		if tmp {
-			if x < 39 {
-				fmt.Println("Datagram ne contient pas de value (???)")
-			} else {
-				nameFileCleaned := strings.Trim(nameFile, "\x00")
-				CreateFileFromData(peer.Name, data, nameFileCleaned)
-			}
-		}
 		<-OkSend
+		//fmt.Println("data : ", data)
 		return data, x
 	}
 
@@ -261,7 +245,6 @@ func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *e
 	id := utils.GenereNewID()
 	// idstr := fmt.Sprintf("%d",binary.BigEndian.Uint32(id))
 
-	OkSend <- true
 	okreply := func(codeReply uint8) bool {
 		return codeReply == 128
 	}
@@ -269,7 +252,9 @@ func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *e
 	serverUDPAddr, _ := net.ResolveUDPAddr("udp", utils.AddrServeur.String())
 
 	natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), false, (peerAddr.(*net.UDPAddr).IP.To4() != nil), peerAddr.(*net.UDPAddr).IP.String(), uint16(peerAddr.(*net.UDPAddr).Port))
+	OkSend <- true
 	data, _ := SendRequest(conn, serverUDPAddr, nil, okreply, utils.SignMessage(natTraversal, privateKey))
+	<-OkSend
 	return data
 }
 
@@ -284,8 +269,8 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 		return codeReply == 7
 	}
 	OkSend <- true
-
 	_, n := SendRequest(conn, dstAddrUDP, utils.FindPeer(senderAddr.String(), utils.PeersConnected).Key, okreply, secret)
+	<-OkSend
 	return n
 }
 
@@ -456,13 +441,13 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		fmt.Scanln(&reponse)
 
 		if reponse == "y" {
-			filesAsked := FindFic(utils.Root, data[7:39])
+			filesAsked := FindFic(*utils.Root, data[7:39])
 
 			var contentFiles []byte
 			contentFiles = append(contentFiles, utils.ContentFile(filesAsked)...)
 
 			// trouver le noeud correspondant
-			node, ty := SearchFromHash(utils.Root, data[7:39])
+			node, ty := SearchFromHash(*utils.Root, data[7:39])
 			if ty == -1 {
 				fmt.Println("Hash unknown !!!")
 				return -1
