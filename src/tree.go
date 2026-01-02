@@ -65,6 +65,7 @@ func CreateBig(file *os.File, size int64, startindex int64) utils.Node {
 func CreateDirectory(filesnames []string) utils.Node {
 	var sum []byte
 
+	children := make([]*utils.Node, len(filesnames))
 	for i, filename := range filesnames {
 		tmp := make([]byte, 64)
 		// Nom du fichier sur 32 bits
@@ -74,7 +75,9 @@ func CreateDirectory(filesnames []string) utils.Node {
 		fmt.Println("correctFilename n°", i, " : ", nameFormatted)
 
 		// Hache du noeud des fichiers
-		nodeHash := utils.GetHashOfNode(CreateNode(filename))
+		node := CreateNode(filename)
+		nodeHash := utils.GetHashOfNode(node)
+		children = append(children, &node)
 
 		fmt.Println("Hash of node n°", i, " : ", nodeHash)
 		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
@@ -83,8 +86,9 @@ func CreateDirectory(filesnames []string) utils.Node {
 	}
 
 	return utils.Node{
-		Type:    utils.DIRECTORY,
-		Content: sum,
+		Type:      utils.DIRECTORY,
+		Content:   sum,
+		Childrens: children,
 	}
 }
 
@@ -329,7 +333,8 @@ func ChooseRoot(scanner *bufio.Scanner) *utils.Node {
 			files = copieToOut(files)
 		}
 	}
-	return CreateTree(files[nbrFic:])
+	fmt.Println("noms de tab : ", files)
+	return CreateTree(files[:nbrFic])
 }
 
 func copieToOut(files []string) []string {
@@ -348,6 +353,7 @@ func copieToOut(files []string) []string {
 func CreateTree(files []string) *utils.Node {
 	if len(files) <= 16 {
 		node := CreateDirectory(files)
+		log.Println("Nombre d'enfants du node :", len(node.Childrens))
 		return &node
 	} else if len(files) <= (16 * 32) {
 		node := CreateBigDirectory(files)
@@ -543,6 +549,9 @@ func PrintArbre(root utils.Node) {
 func SearchFromHash(root utils.Node, hash []byte) (utils.Node, int) {
 	log.Println("Hash du node :", utils.GetHashOfNode(root))
 	log.Println("Hash rechercher :", hash)
+	log.Println("Type du node :", root.Type)
+	log.Println("Nombre d'enfants du node :", len(root.Childrens))
+
 	if bytes.Equal(utils.GetHashOfNode(root), hash) {
 		return root, int(root.Type)
 	}

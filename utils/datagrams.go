@@ -71,7 +71,7 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, secret []byte) []by
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
 
 		copy(msg[7:], GetHashOfNode(node))
-		msg[39] = byte(node.Type)
+		msg[39] = uint8(node.Type)
 
 		if node.Type == CHUNK && secret != nil {
 			copy(msg[40:], Encryption(node.Content, secret))

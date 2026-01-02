@@ -100,9 +100,9 @@ func PrintNode(node utils.Node) []byte {
 */
 func Test5Directory(t *testing.T) {
 	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
-	src.CreateTree(files)
+	tree := src.CreateTree([]string{files[3]})
 	// if utils.TestTree {
-	// 	PrintNode(*tree)
+	PrintNode(*tree)
 	// }
 
 	// var hashageContents = 64 * len(files)
