@@ -65,17 +65,18 @@ func CreateBig(file *os.File, size int64, startindex int64) utils.Node {
 func CreateDirectory(filesnames []string) utils.Node {
 	var sum []byte
 
-	for _, filename := range filesnames {
+	for i, filename := range filesnames {
 		tmp := make([]byte, 64)
 		// Nom du fichier sur 32 bits
 		nameFormatted := make([]byte, 32)
-
 		correctFilename := filepath.Base(filename)
 		copy(nameFormatted, correctFilename)
+		fmt.Println("correctFilename n°", i, " : ", nameFormatted)
 
 		// Hache du noeud des fichiers
 		nodeHash := utils.GetHashOfNode(CreateNode(filename))
 
+		fmt.Println("Hash of node n°", i, " : ", nodeHash)
 		// Création de la suite de 64 bytes (32 bytes filename + 32 bytes hash)
 		tmp = append(nameFormatted, nodeHash[:]...)
 		sum = append(sum, tmp[:]...)
@@ -540,11 +541,13 @@ func PrintArbre(root utils.Node) {
 }
 
 func SearchFromHash(root utils.Node, hash []byte) (utils.Node, int) {
-	for _, node := range root.Childrens {
-		if bytes.Equal(node.Content, hash) {
-			return *node, int(node.Type)
-		}
+	log.Println("Hash du node :", utils.GetHashOfNode(root))
+	log.Println("Hash rechercher :", hash)
+	if bytes.Equal(utils.GetHashOfNode(root), hash) {
+		return root, int(root.Type)
+	}
 
+	for _, node := range root.Childrens {
 		tmp, ty := SearchFromHash(*node, hash)
 		if ty != -1 {
 			return tmp, ty

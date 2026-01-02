@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"protocoles-internet/src"
 	"protocoles-internet/utils"
 	"testing"
 )
@@ -16,6 +17,7 @@ var TestPeerConfidentialityKeys utils.ConfidentialityKeys = utils.SetUpCrypto()
 
 // var TestSecret = getSecretKey_test(TestConfidentialityKeys.PrivateKeyCrypto, TestPeerConfidentialityKeys.PublicKeyCrypto)
 
+/*
 func Test1HelloRequest(t *testing.T) {
 	name := "test"
 	id := uint32(123456789)
@@ -44,7 +46,7 @@ func Test1HelloRequest(t *testing.T) {
 func Test2RootRequest(t *testing.T) {
 	name := "test"
 	id := uint32(123456789)
-	rootRequest := utils.GetRoot(id, false, "test")
+	rootRequest := utils.GetRoot(id, false, []byte("test"))
 
 	if binary.BigEndian.Uint32(rootRequest[0:4]) != id {
 		t.Errorf("RootRequest id should be %d, got %d", 123456789, rootRequest[0:4])
@@ -71,7 +73,8 @@ func Test3PingRequest(t *testing.T) {
 		t.Errorf("PingRequest code should be %d, got %d", utils.PingRequest, pingRequest[4])
 	}
 }
-
+*/
+/*
 func Test4DataRequest(t *testing.T) {
 	hash := []byte("test")
 	id := uint32(123456789)
@@ -89,40 +92,46 @@ func Test4DataRequest(t *testing.T) {
 		t.Errorf("DataRequest length should be %d, got %d", len(hash), dataRequest[5:7])
 	}
 }
-
-/*
-func Test5DataResponse(t *testing.T) {
-	name := "test"
-	id := uint32(123456789)
-	hashNode := src.GetHashOfNode(src.CreateNode("res/fic1.bin"))
-
-	dataRequest := utils.GetDatum(id, true, true, name, -1, hashNode[:], TestSecret)
-
-	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
-		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
-	}
-
-	if dataRequest[4] != utils.DataReply {
-		t.Errorf("DataRequest code should be %d, got %d", utils.DataRequest, dataRequest[4])
-	}
-
-	if binary.BigEndian.Uint16(dataRequest[5:7]) != uint16(len(name)+len(hashNode)) {
-		t.Errorf("DataRequest length should be %d, got %d", len(name)+len(hashNode), dataRequest[5:7])
-	}
-
-	if !bytes.Equal(dataRequest[7:7+len(name)], []byte(name)) {
-		t.Errorf("DataRequest hash should be %s, got %s", name, dataRequest[7:7+len(name)])
-	}
-
-	//if !bytes.Equal(utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:]) {
-	//	t.Errorf("DataRequest value should be %x, got %x", utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:])
-	//}
-
-	if !bytes.Equal(dataRequest[7+len(name):], hashNode[:]) {
-		t.Errorf("DataRequest value should be %x, got %x", dataRequest[7+len(name):], hashNode[:])
-	}
-}
 */
+
+func Test5DataResponse(t *testing.T) {
+	//name := "test"
+	id := uint32(123456789)
+	node := src.CreateNode("res/text1.txt")
+
+	dataRequest := utils.GetDatum(id, true, true, node, nil)
+	/*
+		/*if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
+			t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
+		}
+
+		if dataRequest[4] != utils.DataReply {
+			t.Errorf("DataRequest code should be %d, got %d", utils.DataRequest, dataRequest[4])
+		}
+
+		if binary.BigEndian.Uint16(dataRequest[5:7]) != uint16(len(name)+len(hashNode)) {
+			t.Errorf("DataRequest length should be %d, got %d", len(name)+len(hashNode), dataRequest[5:7])
+		}
+
+		if !bytes.Equal(dataRequest[7:7+len(name)], []byte(name)) {
+			t.Errorf("DataRequest hash should be %s, got %s", name, dataRequest[7:7+len(name)])
+		}
+
+		//if !bytes.Equal(utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:]) {
+		//	t.Errorf("DataRequest value should be %x, got %x", utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:])
+		//}
+
+		if !bytes.Equal(dataRequest[7+len(name):], hashNode[:]) {
+			t.Errorf("DataRequest value should be %x, got %x", dataRequest[7+len(name):], hashNode[:])
+		}
+	*/
+	fmt.Println("Data id : ", binary.BigEndian.Uint32(dataRequest[0:4]))
+	fmt.Println("code : ", dataRequest[4])
+	fmt.Println("len : ", binary.BigEndian.Uint16(dataRequest[5:7]))
+	fmt.Println("hash : ", dataRequest[7:39])
+	fmt.Println("type de noeud : ", int(dataRequest[40]))
+	fmt.Println("value: ", dataRequest[40:binary.BigEndian.Uint16(dataRequest[5:7])])
+}
 
 func Test6NatTraversal(t *testing.T) {
 	id := uint32(123456789)

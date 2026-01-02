@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"encoding/binary"
+	"fmt"
 	"net"
 )
 
@@ -29,7 +30,7 @@ func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) 
 
 }
 
-func GetRoot(id uint32, reply bool, data string) []byte {
+func GetRoot(id uint32, reply bool, data []byte) []byte {
 	msg := make([]byte, 4+1+2+32)
 
 	binary.BigEndian.PutUint32(msg[0:4], id)
@@ -58,23 +59,25 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, typeNode int, hash []byte, value []byte, secret []byte) []byte {
+func GetDatum(id uint32, reply bool, accept bool, node Node, secret []byte) []byte {
 	if reply && accept {
-		lValue := len(value)
+		lValue := len(node.Content)
 		msg := make([]byte, 7+32+1+lValue)
+		fmt.Println("len msg ", msg)
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = DataReply
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
 
-		copy(msg[7:], hash)
-		msg[39] = byte(typeNode)
+		copy(msg[7:], GetHashOfNode(node))
+		msg[39] = byte(node.Type)
 
-		if typeNode == CHUNK && secret != nil {
-			copy(msg[7+32:], Encryption(value, secret))
+		if node.Type == CHUNK && secret != nil {
+			copy(msg[40:], Encryption(node.Content, secret))
 		} else {
-			copy(msg[40:], value)
+			fmt.Println("node content :", node.Content)
+			copy(msg[40:], node.Content)
 		}
 
 		return msg
@@ -90,7 +93,7 @@ func GetDatum(id uint32, reply bool, accept bool, typeNode int, hash []byte, val
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
 
-		copy(msg[7:], hash)
+		copy(msg[7:], GetHashOfNode(node))
 
 		return msg
 	}

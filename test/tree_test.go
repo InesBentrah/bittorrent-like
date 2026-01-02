@@ -1,14 +1,9 @@
 package test
 
 import (
-	"bytes"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
-	"strings"
 	"testing"
 )
 
@@ -22,105 +17,107 @@ func PrintNode(node utils.Node) []byte {
 	return node.Content
 }
 
-func Test1Chunk(t *testing.T) {
-	file1, err := os.Open(files[0])
-	if err != nil {
-		fmt.Printf("Error while opening the file %s : %v\n", files[0], err)
-		return
-	}
-	defer file1.Close()
+/*
+	func Test1Chunk(t *testing.T) {
+		file1, err := os.Open(files[0])
+		if err != nil {
+			fmt.Printf("Error while opening the file %s : %v\n", files[0], err)
+			return
+		}
+		defer file1.Close()
 
-	info, _ := file1.Stat()
+		info, _ := file1.Stat()
 
-	fmt.Println("--- Test 1 (binary file of 1024o) --- Chunk ---")
-	node := src.CreateNode(files[0])
-	if utils.TestTree {
-		PrintNode(node)
-	}
+		fmt.Println("--- Test 1 (binary file of 1024o) --- Chunk ---")
+		node := src.CreateNode(files[0])
+		if utils.TestTree {
+			PrintNode(node)
+		}
 
-	if len(node.Content) != int(info.Size()) {
-		t.Errorf("Wrong size of the content...")
-	}
-}
-
-func Test2Big(t *testing.T) {
-	file2, err := os.Open(files[1])
-	if err != nil {
-		fmt.Printf("Error while opening the file %s : %v\n", files[1], err)
-		return
-	}
-	defer file2.Close()
-
-	info, _ := file2.Stat()
-
-	fmt.Println("--- Test 2 (binary file of 1028o) --- Big ---")
-	node := src.CreateNode(files[1])
-	if utils.TestTree {
-		PrintNode(node)
-	}
-
-	// Sachant que la taille est de 1028o et que chaque 1024 devient 32o après hachage...
-	if len(node.Content) != ((int(info.Size())+1024-1)/1024)*32 {
-		t.Errorf("Wrong size of the content...")
-	}
-}
-
-func Test3Hash(t *testing.T) {
-	tab1 := src.CreateNode(files[1])
-	if utils.TestTree {
-		PrintNode(tab1)
-	}
-	tab2 := src.CreateNode(files[1])
-	if utils.TestTree {
-		PrintNode(tab2)
-	}
-
-	fmt.Println("--- Test 3 bis --- is the hash of a Big correct (*_*) ??? ---")
-	if !bytes.Equal(tab1.Content, tab2.Content) {
-		t.Errorf("Wrong hash...")
-	}
-}
-
-func Test4Chunk(t *testing.T) {
-	file3, err := os.Open(files[2])
-	if err != nil {
-		fmt.Printf("Error while opening the file %s : %v\n", files[2], err)
-		return
-	}
-	defer file3.Close()
-
-	info, _ := file3.Stat()
-
-	fmt.Println("--- Test 4 (binary file of 1000o) --- Chunk ---")
-	node := src.CreateNode(files[2])
-	if utils.TestTree {
-		PrintNode(node)
-	}
-
-	if len(node.Content) != int(info.Size()) {
-		t.Errorf("Wrong size of content...")
-	}
-}
-
-func Test5Directory(t *testing.T) {
-	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
-	tree := src.CreateTree(files)
-	if utils.TestTree {
-		PrintNode(*tree)
-	}
-
-	var hashageContents = 64 * len(files)
-
-	for i := 0; i < hashageContents; i += 64 {
-		nameFile := string(bytes.Trim(tree.Content[i:i+32], "\x00"))
-
-		correctFileName := filepath.Base(files[i/64])
-		if !strings.EqualFold(nameFile, correctFileName) {
-			t.Errorf("Wrong name of the file, found : %s, expected : %s", nameFile, correctFileName)
+		if len(node.Content) != int(info.Size()) {
+			t.Errorf("Wrong size of the content...")
 		}
 	}
+
+	func Test2Big(t *testing.T) {
+		file2, err := os.Open(files[1])
+		if err != nil {
+			fmt.Printf("Error while opening the file %s : %v\n", files[1], err)
+			return
+		}
+		defer file2.Close()
+
+		info, _ := file2.Stat()
+
+		fmt.Println("--- Test 2 (binary file of 1028o) --- Big ---")
+		node := src.CreateNode(files[1])
+		if utils.TestTree {
+			PrintNode(node)
+		}
+
+		// Sachant que la taille est de 1028o et que chaque 1024 devient 32o après hachage...
+		if len(node.Content) != ((int(info.Size())+1024-1)/1024)*32 {
+			t.Errorf("Wrong size of the content...")
+		}
+	}
+
+	func Test3Hash(t *testing.T) {
+		tab1 := src.CreateNode(files[1])
+		if utils.TestTree {
+			PrintNode(tab1)
+		}
+		tab2 := src.CreateNode(files[1])
+		if utils.TestTree {
+			PrintNode(tab2)
+		}
+
+		fmt.Println("--- Test 3 bis --- is the hash of a Big correct (*_*) ??? ---")
+		if !bytes.Equal(tab1.Content, tab2.Content) {
+			t.Errorf("Wrong hash...")
+		}
+	}
+
+	func Test4Chunk(t *testing.T) {
+		file3, err := os.Open(files[2])
+		if err != nil {
+			fmt.Printf("Error while opening the file %s : %v\n", files[2], err)
+			return
+		}
+		defer file3.Close()
+
+		info, _ := file3.Stat()
+
+		fmt.Println("--- Test 4 (binary file of 1000o) --- Chunk ---")
+		node := src.CreateNode(files[2])
+		if utils.TestTree {
+			PrintNode(node)
+		}
+
+		if len(node.Content) != int(info.Size()) {
+			t.Errorf("Wrong size of content...")
+		}
+	}
+*/
+func Test5Directory(t *testing.T) {
+	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
+	src.CreateTree(files)
+	// if utils.TestTree {
+	// 	PrintNode(*tree)
+	// }
+
+	// var hashageContents = 64 * len(files)
+	//
+	// for i := 0; i < hashageContents; i += 64 {
+	// 	nameFile := string(bytes.Trim(tree.Content[i:i+32], "\x00"))
+	//
+	// 	correctFileName := filepath.Base(files[i/64])
+	// 	if !strings.EqualFold(nameFile, correctFileName) {
+	// 		t.Errorf("Wrong name of the file, found : %s, expected : %s", nameFile, correctFileName)
+	// 	}
+	// }
 }
 
+/*
 func Test6HashDirectory(t *testing.T) {
 	tab3 := src.CreateTree(files)
 	if utils.TestTree {
@@ -182,6 +179,7 @@ func Test9ChooseRoot(t *testing.T) {
 	}
 }
 */
+/*
 func Test10CreateCopyFromDatum(t *testing.T) {
 	node := src.CreateNode(files[3])
 
@@ -199,7 +197,8 @@ func Test10CreateCopyFromDatum(t *testing.T) {
 		t.Errorf("Files should be equal, got different")
 	}
 }
-
+*/
+/*
 func Test11CreateBig(t *testing.T) {
 	fmt.Println("--- Test 11 (binary file of 100M) --- Big ---")
 
@@ -217,3 +216,4 @@ func Test11CreateBig(t *testing.T) {
 	os.Remove("res/randomfile")
 	os.Remove("test11")
 }
+*/

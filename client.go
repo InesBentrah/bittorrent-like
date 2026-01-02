@@ -43,6 +43,10 @@ func ThreadListener(conn *net.UDPConn) {
 			log.Println("****ThreadListener*******")
 			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
 			log.Println("ThreadListener", "type msg ", buffer[4])
+
+			if buffer[4] == utils.ReplyError {
+				fmt.Println("Erreur reçu :", string(buffer[7:]))
+			}
 		}
 
 		typemsg := buffer[4]
@@ -510,6 +514,8 @@ func main() {
 	} else {
 		// boucle to enter a peername
 		scan := bufio.NewScanner(os.Stdin)
+
+		utils.Root = src.ChooseRoot(scan)
 		for {
 			fmt.Print("Enter a peername to subscribe please :")
 			scan.Scan()
@@ -530,7 +536,6 @@ func main() {
 			}
 		}
 
-		//utils.Root = src.ChooseRoot()
 		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
 		if err != nil {
 			log.Fatal("After ListenUDP", err)
@@ -582,16 +587,35 @@ func main() {
 			}
 
 		}()
-		listPeer := src.GetPeersList()
+		// listPeer := src.GetPeersList()
 
-		fmt.Println("List of peers : ")
-		for _, item := range listPeer {
-			fmt.Println(item)
-		}
+		time.Sleep(1 * time.Second)
+		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
 
-		connCommu = conn
-		tmp1(conn, scan)
+		// fmt.Println("List of peers : ")
+		// for x, item := range listPeer {
+		// 	fmt.Println(x, " : ", item)
+		// }
 
+		// connCommu = conn
+
+		// fmt.Print("A qui voulais vous vous connectez (numéro)?")
+		// scan.Scan()
+		// peer := strings.TrimSpace(scan.Text())
+
+		// peerIndex, _ := strconv.Atoi(peer)
+		// fmt.Println("numero entree", peerIndex)
+		// fmt.Println("-", listPeer[peerIndex], "-")
+
+		// res, _ := HandShake(listPeer[peerIndex], conn)
+
+		//if !res {
+		//	log.Fatal("Can't reach ", listPeer[peerIndex])
+		//}
+
+		// tmp1(conn, scan, listPeer[peerIndex])
+
+		//src.NATTraversal(conn, src.GetPeerAdresses(listPeer[peerIndex])[0], privateKey)
 		for {
 
 		}
@@ -599,18 +623,18 @@ func main() {
 	}
 }
 
-func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
+func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peerName string) {
+	peerAddr := src.GetPeerAdresses(peerName)
 	fmt.Println("==>> Recherche de la clé public du serveur")
-	Server := utils.FindPeer(utils.AddrServeur.String(), utils.PeersConnected)
-	if Server == nil {
+	peer := utils.FindPeer(peerAddr[0], utils.PeersConnected)
+	if peer == nil {
 		fmt.Println("Echec de la recherche de la clé du serveur !!!")
 		return
 	}
 
-	keyServer := Server.Key
 	// Demande du root du serveur
 	fmt.Println("==>> Demande du root ")
-	tmp, _ := src.SendRootRequest(conn, Server.Adresse, keyServer)
+	tmp, _ := src.SendRootRequest(conn, peer.Adresse, peer.Key)
 	if len(tmp) == 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return
@@ -620,7 +644,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 
 	// get node rooot
 
-	tmp, _ = src.SendDatumRequest(conn, Server.Adresse, roohash, Server.Key)
+	tmp, _ = src.SendDatumRequest(conn, peer.Adresse, roohash, peer.Key)
 	if len(tmp) == 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return
@@ -641,7 +665,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 	for {
 		if newtmp {
 			entries = make(map[string]([]byte))
-			GetEntries(tmp, entries, Server, curRoot)
+			GetEntries(tmp, entries, peer, curRoot)
 			newtmp = false
 		}
 
@@ -659,13 +683,13 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 			fmt.Println("entryname not valid")
 			continue
 		} else {
-			tmp, _ = src.SendDatumRequest(conn, Server.Adresse, hash, Server.Key)
+			tmp, _ = src.SendDatumRequest(conn, peer.Adresse, hash, peer.Key)
 			if len(tmp) == 0 {
 				fmt.Println("Echec de la recupération de la réponse....")
 				return
 			}
 			if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
-				node := GetFile(tmp, Server)
+				node := GetFile(tmp, peer)
 				fmt.Println(node)
 				src.NodeToFic(node, entryname)
 			} else {

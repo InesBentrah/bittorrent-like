@@ -17,6 +17,10 @@ var OkSend chan bool = make(chan bool, utils.FenetreSize)
 
 func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, request []byte) ([]byte, int) {
 	fmt.Println("*** SendRequest ***")
+
+	fmt.Println("Envoie d'un message de :", destAddr.String())
+	fmt.Println("Qui est :", utils.PeersConnected[destAddr.String()].Name)
+
 	var buffer []byte
 	RTT := utils.RTTi
 
@@ -53,6 +57,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return nil, -1
 		}
 		if utils.Debug {
+			log.Println("(SendRequest) WriteTo to", destAddr.String())
 			log.Println("(SendRequest) WriteTo n envoyé :", n, "& n to send :", len(request))
 		}
 
@@ -215,7 +220,7 @@ func SendRootRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.Pu
 		return []byte{0}, -1
 	}
 	id := utils.GenereNewID()
-	RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false, "")
+	RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false, nil)
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.RootReply
 	}
@@ -241,7 +246,7 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPubli
 	if peer == nil {
 		return nil, -1
 	} else {
-		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, -1, hash, nil, peer.Secret)
+		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, utils.Node{}, peer.Secret)
 		OkSend <- true
 		defer func() { <-OkSend }()
 		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, DatumRq)
@@ -288,6 +293,10 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 
 // Function returns -1 if error else the code of typeRequest
 func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) int {
+	fmt.Println("*** HandleRequest ***")
+	fmt.Println("Reception d'un message de :", senderAddr.String())
+	fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
+
 	typemsg := data[4]
 	id := binary.BigEndian.Uint32(data[0:4])
 
@@ -429,49 +438,70 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey *ecdsa.PrivateKey) int {
 	fmt.Println("*** SendRootReply ***")
 
-	rootReply := utils.GetRoot(id, true, string(utils.Root.Content))
-	n, err := conn.Write(rootReply)
+	fmt.Println("(Root Reply) SenderAddr : ", senderAddr.String())
+	if senderAddr == nil {
+		fmt.Println("PAS D4ADRESSE DE RETOUR!!!")
+		return -1
+	}
 
+	rootReply := utils.GetRoot(id, true, utils.GetHashOfNode(*utils.Root))
+
+	if utils.Debug {
+		fmt.Println("Hash envoyé : ", utils.GetHashOfNode(*utils.Root))
+	}
+	n, err := conn.WriteTo(utils.SignMessage(rootReply, privateKey), senderAddr)
+	if err != nil {
+		fmt.Println("Erreur lors de l'envoie du write :", err)
+		return -1
+	}
 	if utils.Debug {
 		log.Println("HandleRequest ROOTREPLY len(msg) send ", n)
 	}
-	if err != nil {
-		log.Println(err)
-		return -1
-	}
+
 	return n
 }
 
 func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte, privateKey *ecdsa.PrivateKey) int {
 	fmt.Println("*** SendDatumReply ***")
-	var reponse string
+	//var reponse string
 
 	var DatumReply []byte
-	secret := utils.FindPeer(senderAddr.String(), utils.PeersConnected).Secret
-	for reponse != "y" && reponse != "n" {
-		fmt.Printf("Accept the DatumRequest from %s ? (y/n)", utils.FindNamePeer(conn, utils.PeersConnected))
-		fmt.Scanln(&reponse)
+	peer := utils.FindPeer(senderAddr.String(), utils.PeersConnected)
 
-		if reponse == "y" {
-			filesAsked := FindFic(*utils.Root, data[7:39])
-
-			var contentFiles []byte
-			contentFiles = append(contentFiles, utils.ContentFile(filesAsked)...)
-
-			// trouver le noeud correspondant
-			node, ty := SearchFromHash(*utils.Root, data[7:39])
-			if ty == -1 {
-				fmt.Println("Hash unknown !!!")
-				return -1
-			}
-
-			DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, ty, node.Content, contentFiles, secret)
-		} else {
-			DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, -1, data[4:], nil, secret), privateKey)
-		}
+	if peer == nil {
+		fmt.Println("Peer non trouve...")
+		return -1
 	}
+	//secret := peer.Secret
+	//for reponse != "y" && reponse != "n" {
+	// fmt.Printf("Accept the DatumRequest from %s ? (y/n)", peer.Name)
+	// fmt.Scanln(&reponse)
 
-	n, err := conn.Write(DatumReply)
+	// if reponse == "y" {
+	//filesAsked := FindFic(*utils.Root, data[7:39])
+
+	// trouver le noeud correspondant
+	fmt.Println("Hash demandé : ", data[7:39])
+	node, ty := SearchFromHash(*utils.Root, data[7:39])
+
+	if ty == -1 {
+		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, node, nil), privateKey)
+		fmt.Println("Hash unknown !!!")
+	} else {
+		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, node, nil)
+
+		fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
+		fmt.Println("code : ", DatumReply[4])
+		fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
+		fmt.Println("hash : ", DatumReply[7:39])
+		fmt.Println("type de noeud : ", int(DatumReply[40]))
+		fmt.Println("value: ", DatumReply[40:40+binary.BigEndian.Uint16(DatumReply[5:7])])
+	} //} else {
+	//	DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, -1, data[4:], nil, secret), privateKey)
+	// }
+	// }
+
+	n, err := conn.WriteTo(DatumReply, senderAddr)
 	if utils.Debug {
 		log.Println("HandleRequest DATUMREPLY len(msg) send", n)
 	}
@@ -600,6 +630,7 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 }
 
 func NATTraversal(conn *net.UDPConn, peerAddr string, privateKey *ecdsa.PrivateKey) bool {
+	fmt.Println("*** NATTraversal ***")
 	dst, err := net.ResolveUDPAddr("udp", peerAddr)
 	if err != nil {
 		fmt.Println("Error while resolving the peer address : ", err)
