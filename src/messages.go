@@ -20,9 +20,14 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	var buffer []byte
 	RTT := utils.RTTi
 
+	utils.MuPMC.Lock()
 	_, ok := utils.PeersMaintainConnection[destAddr.String()]
+	utils.MuPMC.Unlock()
 	if ok {
+		utils.MuPMC.Lock()
 		utils.PeersMaintainConnection[destAddr.String()] = time.Now().Add(3 * time.Minute)
+		utils.MuPMC.Unlock()
+
 	}
 	value, ok := utils.GetPeer(destAddr.String())
 
@@ -35,7 +40,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	idstr := fmt.Sprintf("%d", id)
 	key := idstr + ":" + destAddr.String()
 	ReplyCh := make(chan utils.Datagramme)
+	utils.MuFS.Lock()
 	utils.FenetreSended[key] = ReplyCh
+	utils.MuFS.Unlock()
 	for {
 		if utils.Debug {
 			fmt.Println("(SendRequest) avant WriteTo")
@@ -62,7 +69,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		case <-time.After(time.Duration(RTT) * time.Second):
 			if RTT == utils.RTTseuil {
 				log.Println(" SendRequest : Reach to max waiting time of Reply")
+				utils.MuFS.Lock()
 				delete(utils.FenetreSended, key)
+				utils.MuFS.Unlock()
 				return nil, -1
 			} else {
 				RTT = RTT * 2
@@ -108,7 +117,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 		case utils.DataReply:
 			fmt.Println("==>> Reception d'un DataReply")
+			fmt.Println("len(buffer)", len(buffer), "length donné ", length)
+
 			data := buffer[7+32 : 7+length]
+
 			hashdata := sha256.Sum256(data)
 
 			if utils.Debug {
@@ -231,8 +243,8 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPubli
 	} else {
 		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, -1, hash, nil, peer.Secret)
 		OkSend <- true
+		defer func() { <-OkSend }()
 		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, DatumRq)
-		<-OkSend
 		//fmt.Println("data : ", data)
 		return data, x
 	}

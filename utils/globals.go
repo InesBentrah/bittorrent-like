@@ -41,7 +41,6 @@ type Node struct {
 	Type      TypeNode
 	Content   []byte
 	Childrens []*Node
-	Parent    *Node
 }
 
 type NodeWithDepth struct {
@@ -74,12 +73,6 @@ type Datagramme struct {
 	Size       int
 }
 
-type PaquetWToC struct {
-	Idrq     uint32
-	DestAddr string
-	Oksend   chan bool
-}
-
 type ConfidentialityKeys struct {
 	PrivateKeyCrypto *ecdh.PrivateKey
 	PublicKeyCrypto  *ecdh.PublicKey
@@ -106,17 +99,17 @@ var AddrServeur net.Addr = nil
 var Username string
 var Root *Node
 
+var MuPWC sync.Mutex
 var PeersConnected map[string]Peer = make(map[string]Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
-var MuPWC sync.Mutex
 var MuPeerC sync.Mutex
-
 var PeersWaitToConnect map[string]chan bool = make(map[string]chan bool)
+var MuPMC sync.Mutex
 var PeersMaintainConnection map[string]time.Time = make(map[string]time.Time)
 
+var MuFS sync.Mutex
 var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
-var FenetreReceive chan Datagramme = make(chan Datagramme, FenetreSize)
 
 var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
 

@@ -106,7 +106,7 @@ func Test5Directory(t *testing.T) {
 	fmt.Println("--- Test 5 (directory of 3 files) --- Directory ---")
 	tree := src.CreateTree(files)
 	if utils.TestTree {
-		PrintNode(tree)
+		PrintNode(*tree)
 	}
 
 	var hashageContents = 64 * len(files)
@@ -124,11 +124,11 @@ func Test5Directory(t *testing.T) {
 func Test6HashDirectory(t *testing.T) {
 	tab3 := src.CreateTree(files)
 	if utils.TestTree {
-		PrintNode(tab3)
+		PrintNode(*tab3)
 	}
 	tab4 := src.CreateTree(files)
 	if utils.TestTree {
-		PrintNode(tab4)
+		PrintNode(*tab4)
 	}
 
 	fmt.Println("--- Test 6 --- is the hash correct (*_*) ??? ---")
@@ -208,7 +208,7 @@ func Test11CreateBig(t *testing.T) {
 	node := src.CreateNode("res/randomfile")
 	//src.PrintArbre(node)
 
-	src.NodeToFic(node, "test11")
+	src.NodeToFic(&node, "test11")
 
 	if !bytes.Equal(utils.ContentFile("res/randomfile"), utils.ContentFile("test11")) {
 		t.Errorf("Files should be equal, got different")

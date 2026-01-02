@@ -34,7 +34,7 @@ func ThreadListener(conn *net.UDPConn) {
 	log.Println("*** ThreadListener ***")
 
 	for {
-		buffer := make([]byte, 1024)
+		buffer := make([]byte, 1500)
 		n, srcAddr, err := conn.ReadFrom(buffer)
 		if err != nil {
 			log.Fatal(err)
@@ -57,7 +57,9 @@ func ThreadListener(conn *net.UDPConn) {
 		} else {
 			idstr := fmt.Sprintf("%d", binary.BigEndian.Uint32(buffer[0:4]))
 			key := idstr + ":" + srcAddr.String()
+			utils.MuFS.Lock()
 			chanReply, ok := utils.FenetreSended[key]
+			utils.MuFS.Unlock()
 			if ok {
 				log.Println("Thread Listen send Reply")
 				chanReply <- data
@@ -587,6 +589,7 @@ func main() {
 			fmt.Println(item)
 		}
 
+		connCommu = conn
 		tmp1(conn, scan)
 
 		for {
@@ -638,7 +641,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 	for {
 		if newtmp {
 			entries = make(map[string]([]byte))
-			GetEntries(tmp, entries, curRoot)
+			GetEntries(tmp, entries, Server, curRoot)
 			newtmp = false
 		}
 
@@ -662,7 +665,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner) {
 				return
 			}
 			if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
-				node := GetFile(tmp)
+				node := GetFile(tmp, Server)
 				fmt.Println(node)
 				src.NodeToFic(node, entryname)
 			} else {
@@ -709,7 +712,10 @@ func FindDirOfafile(filename string, root *utils.Node) (*utils.Node, bool) {
 
 }
 
-func GetEntries(dataReply []byte, entries map[string]([]byte), root *utils.Node) {
+func GetEntries(dataReply []byte, entries map[string]([]byte), Server *utils.Peer, root *utils.Node) {
+	fmt.Println("datagram", len(dataReply))
+	fmt.Println("value", len(dataReply[40:]))
+	fmt.Println("root", root)
 	if dataReply[39] == utils.DIRECTORY {
 		fmt.Println("AJOUTER DANS LE MAP")
 		for i := 40; i < len(dataReply); i += 64 {
@@ -717,36 +723,37 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), root *utils.Node)
 			entryname = strings.TrimRight(string(entryname), "\x00 ")
 			hash := dataReply[i+32 : i+64]
 			entries[entryname] = hash
-			root.Childrens = append(root.Childrens, nil)
 		}
 
 	} else if dataReply[39] == utils.BIGDIRECTORY {
 
-		var wg sync.WaitGroup
+		root.Childrens = make([]*utils.Node, (len(dataReply)-40)/32)
 
-		root.Childrens = make([]*utils.Node, len(dataReply)/32)
-
+		j := 0
 		for i := 40; i < len(dataReply); i += 32 {
 
-			rp, _ := src.SendDatumRequest(connCommu, utils.Server.Adresse, dataReply[i:i+32], utils.Server.Key)
+			fmt.Println("start ", i, "end", i+32)
+			fmt.Println(connCommu)
+			rp, _ := src.SendDatumRequest(connCommu, Server.Adresse, dataReply[i:i+32], Server.Key)
+			fmt.Println("apres SendDatum")
 			if rp[4] == utils.DataReply {
 
 				newnode := &utils.Node{
 					Type:    utils.TypeNode(rp[39]),
 					Content: rp[40:],
 				}
-				root.Childrens[i] = newnode
-				GetEntries(rp, entries, newnode)
+				root.Childrens[j] = newnode
+				j++
+				GetEntries(rp, entries, Server, newnode)
 			}
 
 		}
-		wg.Wait()
 	} else {
 		fmt.Println("not dir nor BigDir")
 	}
 }
 
-func GetFile(dataReply []byte) *utils.Node {
+func GetFile(dataReply []byte, Server *utils.Peer) *utils.Node {
 	if dataReply[39] == utils.CHUNK {
 		return &utils.Node{
 			Type:    utils.CHUNK,
@@ -761,14 +768,16 @@ func GetFile(dataReply []byte) *utils.Node {
 		}
 		var wg sync.WaitGroup
 		tabNode := make([]*utils.Node, len(dataReply[40:])/32)
-
+		j := 0
 		for i := 40; i < len(dataReply); i += 32 {
+
 			wg.Add(1)
-			go func(i int) {
+			go func(j int) {
 				defer wg.Done()
-				rp, _ := src.SendDatumRequest(connCommu, utils.Server.Adresse, dataReply[i:i+32], utils.Server.Key)
-				tabNode[i] = GetFile(rp)
-			}(i)
+				rp, _ := src.SendDatumRequest(connCommu, Server.Adresse, dataReply[i:i+32], Server.Key)
+				tabNode[j] = GetFile(rp, Server)
+			}(j)
+			j++
 		}
 		wg.Wait()
 		node.Childrens = tabNode
