@@ -51,7 +51,7 @@ type NodeWithDepth struct {
 
 type Directory struct {
 	name     []string
-	Children []Node
+	Children []*Node
 }
 
 type Peer struct {

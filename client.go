@@ -519,7 +519,8 @@ func main() {
 		scan := bufio.NewScanner(os.Stdin)
 
 		utils.Root = src.ChooseRoot(scan)
-		fmt.Println("node content : ", utils.Root.Content)
+
+		// fmt.Println("node content : ", (utils.Root).Content)
 		for {
 			fmt.Print("Enter a peername to subscribe please :")
 			scan.Scan()
