@@ -701,7 +701,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 		} else {
 			// cherche d'abord dans le root construit
 
-			newnode, find := src.SearchFromHash(root, hash)
+			newnode, find := src.SearchFromHash(root, hash, peer)
 			if find != -1 {
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
 					src.NodeToFic(peer, newnode, entryname)
