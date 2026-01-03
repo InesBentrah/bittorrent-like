@@ -99,7 +99,7 @@ func Test5DataResponse(t *testing.T) {
 	id := uint32(123456789)
 	node := src.CreateNode("res/text1.txt")
 
-	dataRequest := utils.GetDatum(id, true, true, node, nil)
+	dataRequest := utils.GetDatum(id, true, true, *node, nil, nil)
 	/*
 		/*if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 			t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])

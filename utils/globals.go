@@ -105,8 +105,6 @@ var NameAddrConnect map[string]string = make(map[string]string)
 
 var MuPeerC sync.Mutex
 var PeersWaitToConnect map[string]chan bool = make(map[string]chan bool)
-var MuPMC sync.Mutex
-var PeersMaintainConnection map[string]time.Time = make(map[string]time.Time)
 
 var MuFS sync.Mutex
 var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)

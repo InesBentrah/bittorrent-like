@@ -83,10 +83,12 @@ func CreateDirectory(filesnames []string) *utils.Node {
 
 			children = append(children, node)
 
-			fmt.Println("Child n°", i, " : ", (children[i].Childrens[0]))
-			fmt.Println("Nombre of childrens", i, " : ", len(children))
-			fmt.Println("children n°", i, " : ", children[i])
+			if utils.Debug {
 
+				fmt.Println("Child n°", i, " : ", (children[i].Childrens[0]))
+				fmt.Println("Nombre of childrens", i, " : ", len(children))
+				fmt.Println("children n°", i, " : ", children[i])
+			}
 			if utils.TestTree {
 				fmt.Println("Ajout de ", i, " noeuds au directory")
 			}
@@ -98,14 +100,18 @@ func CreateDirectory(filesnames []string) *utils.Node {
 		}
 	}
 
-	fmt.Println("Directory size : ", len(children))
+	if utils.Debug {
+		fmt.Println("Directory size : ", len(children))
+
+	}
 	for i, child := range children {
-		if child == &(utils.Node{}) {
+		if utils.Debug || child == &(utils.Node{}) {
 			fmt.Println("c'est la merde....")
+			fmt.Println("Type of child : ", child.Type)
+			fmt.Println("Child n°", i, " : ", child)
+			fmt.Println("Number of childs : ", len(child.Childrens))
 		}
-		fmt.Println("Type of child : ", child.Type)
-		fmt.Println("Child n°", i, " : ", child)
-		fmt.Println("Number of childs : ", len(child.Childrens))
+
 	}
 
 	return &utils.Node{
@@ -154,21 +160,33 @@ func CreateNode(filename string) *utils.Node {
 	file, err := os.Open(filename)
 
 	if err == os.ErrNotExist {
-		fmt.Printf("Error while opening the non existing file %s", filename)
+		if utils.Debug {
+			fmt.Printf("Error while opening the non existing file %s", filename)
+
+		}
 		return nil
 	}
 	if err != nil {
-		fmt.Printf("Error while opening the file %s : %s", filename, err)
+		if utils.Debug {
+
+			fmt.Printf("Error while opening the file %s : %s", filename, err)
+		}
 		return nil
 	}
 	defer file.Close()
 
 	info, _ := file.Stat()
 	if info.Size() <= 1024 {
-		fmt.Println("Vamos a creer un chunk !!!")
+		if utils.Debug {
+
+			fmt.Println("Vamos a creer un chunk !!!")
+		}
 		return CreateChunk(file, 0)
 	} else if info.Size() <= (1024 * 32) {
-		fmt.Println("Vamos a creer un big !!!")
+		if utils.Debug {
+
+			fmt.Println("Vamos a creer un big !!!")
+		}
 		return CreateBig(file, info.Size(), 0)
 		// >= 1 Big
 	} else {
@@ -376,9 +394,14 @@ func copieToOut(files []string) []string {
 }
 
 func CreateTree(files []string) *utils.Node {
-	fmt.Println("*** CreateTree ***")
+	if utils.Debug {
+
+		fmt.Println("*** CreateTree ***")
+	}
 	if len(files) <= 16 {
-		fmt.Println("*** entree dans createdirectory ***")
+		if utils.Debug {
+			fmt.Println("*** entree dans createdirectory ***")
+		}
 		node := CreateDirectory(files)
 		return node
 	} else if len(files) <= (16 * 32) {
@@ -475,8 +498,10 @@ func CreateFileFromData(namePeer string, datagramReceived []byte, nameFile strin
 	// infos de la data
 	lenHashReceived := binary.BigEndian.Uint16(datagramReceived[5:7])
 	valueReceived := datagramReceived[7+32+1 : 7+lenHashReceived] // contient la value
+	if utils.Debug {
 
-	fmt.Println("FileName asked : ", nameFile)
+		fmt.Println("FileName asked : ", nameFile)
+	}
 	utils.CreateFileFromContent(namePeer, nameFile, valueReceived)
 }
 
@@ -573,11 +598,14 @@ func PrintArbre(root utils.Node) {
 }
 
 func SearchFromHash(root utils.Node, hash []byte) (utils.Node, int) {
-	fmt.Println("*** SearchFromHash ***")
-	log.Println("Hash du node :", utils.GetHashOfNode(root))
-	log.Println("Hash rechercher :", hash)
-	log.Println("Type du node :", root.Type)
-	log.Println("Nombre d'enfants du node :", len(root.Childrens))
+	if utils.Debug {
+
+		fmt.Println("*** SearchFromHash ***")
+		log.Println("Hash du node :", utils.GetHashOfNode(root))
+		log.Println("Hash rechercher :", hash)
+		log.Println("Type du node :", root.Type)
+		log.Println("Nombre d'enfants du node :", len(root.Childrens))
+	}
 
 	if bytes.Equal(utils.GetHashOfNode(root), hash) {
 		return root, int(root.Type)

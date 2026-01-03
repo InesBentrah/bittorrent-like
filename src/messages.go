@@ -24,19 +24,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	var buffer []byte
 	RTT := utils.RTTi
 
-	utils.MuPMC.Lock()
-	_, ok := utils.PeersMaintainConnection[destAddr.String()]
-	utils.MuPMC.Unlock()
-	if ok {
-		utils.MuPMC.Lock()
-		utils.PeersMaintainConnection[destAddr.String()] = time.Now().Add(3 * time.Minute)
-		utils.MuPMC.Unlock()
-
-	}
 	value, ok := utils.GetPeer(destAddr.String())
 
 	if ok {
-		value.ExpireTime = time.Now().Add(3 * time.Minute)
+		value.ExpireTime = time.Now().Add(5 * time.Minute)
 	}
 
 	id := binary.BigEndian.Uint32(request[:4])
@@ -75,7 +66,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			utils.MuFS.Unlock()
 
 		case <-time.After(time.Duration(RTT) * time.Second):
-			if RTT == utils.RTTseuil {
+			if RTT >= utils.RTTseuil {
 				log.Println(" SendRequest : Reach to max waiting time of Reply")
 				utils.MuFS.Lock()
 				delete(utils.FenetreSended, key)
@@ -84,22 +75,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			} else {
 				RTT = RTT * 2
 				fmt.Println("retransmission ")
-				/*utils.MuFS.Lock()
-				delete(utils.FenetreSended, key)
-				utils.MuFS.Unlock()
-
-				id := utils.GenereNewID()
-				copy(request[0:4], id)
-
-
-				idstr := fmt.Sprintf("%d", id)
-
-				ReplyCh = make(chan utils.Datagramme)
-				key := idstr + ":" + destAddr.String()
-
-				utils.MuFS.Lock()
-				utils.FenetreSended[key] = ReplyCh
-				utils.MuFS.Unlock()*/
 				continue
 			}
 
@@ -633,30 +608,17 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 func KeepAlive(conn *net.UDPConn, destAddr string) {
 	fmt.Println("*** KEEPALIVE ***")
 
-	min := time.Now().Add(3 * time.Minute)
-
 	for {
-		if utils.Debug {
-			log.Println("Send keepAlive")
-		}
 
-		go func(destaddr string) {
-			if SendPingRequest(conn, destaddr) != nil {
-				log.Println("succed : Send KeepAlive to", destAddr)
-			} else {
-				log.Println("failed : Send KeepAlive to", destAddr)
+		time.Sleep(3 * time.Minute)
+
+		if SendPingRequest(conn, destAddr) != nil {
+			if utils.Debug {
+				log.Println("succed : keepalive")
 			}
-
-		}(destAddr)
-
-		time.Sleep(time.Until(min))
-
-		min := time.Now().Add(3 * time.Minute)
-
-		for addr, expireTime := range utils.PeersMaintainConnection {
-			if expireTime.Before(min) {
-				min = expireTime
-				destAddr = addr
+		} else {
+			if utils.Debug {
+				log.Println("failed : keepalive")
 			}
 
 		}
