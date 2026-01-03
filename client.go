@@ -701,15 +701,15 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 		} else {
 			// cherche d'abord dans le root construit
 
-			newnode, find := src.SearchFromHash(*root, hash)
+			newnode, find := src.SearchFromHash(root, hash)
 			if find != -1 {
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
-					src.NodeToFic(&newnode, entryname)
+					src.NodeToFic(newnode, entryname)
 
 				} else {
 					entries = make(map[string]([]byte))
 					getNameEntry(newnode.Content, entries)
-					parentNode = &newnode
+					parentNode = newnode
 
 				}
 			} else {
@@ -717,6 +717,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 				tmp, _ = src.SendDatumRequest(conn, peer.Adresse, hash, peer.Key)
 				if len(tmp) == 0 {
 					fmt.Println("Echec de la recupération de la réponse....")
+					continue
 				}
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
 					node := GetFile(tmp, peer)

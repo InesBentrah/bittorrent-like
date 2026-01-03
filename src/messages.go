@@ -482,13 +482,13 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 
 	// trouver le noeud correspondant
 	fmt.Println("Hash demandé : ", data[7:39])
-	node, ty := SearchFromHash(*utils.Root, data[7:39])
+	node, ty := SearchFromHash(utils.Root, data[7:39])
 
 	if ty == -1 {
-		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, node, nil, nil), privateKey)
+		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, *node, nil, nil), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
-		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, node, nil, nil)
+		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, nil)
 
 		fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
 		fmt.Println("code : ", DatumReply[4])
