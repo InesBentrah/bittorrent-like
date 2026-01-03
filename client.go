@@ -147,7 +147,10 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		}
 
 		utils.AddPeerConnected(newPeer)
+		utils.MuPMC.Lock()
+		log.Println("add", peerAddr, "dans le liste à envoyer le keepalive")
 		utils.PeersMaintainConnection[peerAddr] = time.Now().Add(3 * time.Minute)
+		utils.MuPMC.Unlock()
 	}
 	utils.MuPWC.Lock()
 	delete(utils.PeersWaitToConnect, peerAddr)

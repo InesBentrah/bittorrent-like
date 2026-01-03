@@ -70,6 +70,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			}
 
 			buffer = data.Data
+			utils.MuFS.Lock()
+			delete(utils.FenetreSended, key)
+			utils.MuFS.Unlock()
 
 		case <-time.After(time.Duration(RTT) * time.Second):
 			if RTT == utils.RTTseuil {
@@ -80,6 +83,23 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				return nil, -1
 			} else {
 				RTT = RTT * 2
+				fmt.Println("retransmission ")
+				/*utils.MuFS.Lock()
+				delete(utils.FenetreSended, key)
+				utils.MuFS.Unlock()
+
+				id := utils.GenereNewID()
+				copy(request[0:4], id)
+
+
+				idstr := fmt.Sprintf("%d", id)
+
+				ReplyCh = make(chan utils.Datagramme)
+				key := idstr + ":" + destAddr.String()
+
+				utils.MuFS.Lock()
+				utils.FenetreSended[key] = ReplyCh
+				utils.MuFS.Unlock()*/
 				continue
 			}
 
@@ -610,6 +630,8 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 func KeepAlive(conn *net.UDPConn, destAddr string) {
 	fmt.Println("*** KEEPALIVE ***")
 
+	min := time.Now().Add(3 * time.Minute)
+
 	for {
 		if utils.Debug {
 			log.Println("Send keepAlive")
@@ -618,16 +640,15 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 		go func(destaddr string) {
 			if SendPingRequest(conn, destaddr) != nil {
 				log.Println("succed : Send KeepAlive to", destAddr)
-				utils.MuPMC.Lock()
-				utils.PeersMaintainConnection[destaddr] = time.Now().Add(3 * time.Minute)
-				utils.MuPMC.Unlock()
 			} else {
 				log.Println("failed : Send KeepAlive to", destAddr)
 			}
 
 		}(destAddr)
 
-		min := time.Now().Add(5 * time.Minute)
+		time.Sleep(time.Until(min))
+
+		min := time.Now().Add(3 * time.Minute)
 
 		for addr, expireTime := range utils.PeersMaintainConnection {
 			if expireTime.Before(min) {
@@ -636,7 +657,7 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 			}
 
 		}
-		time.Sleep(time.Until(min))
+
 	}
 
 }
