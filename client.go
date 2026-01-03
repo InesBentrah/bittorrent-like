@@ -114,12 +114,14 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	// Envoi HelloRequest. Comme on est en UDP ,
 	// une mécanisme de retransmission  est implémenté en backoff exponentielle
 	// Mais qu'il faut aussi mettre des mecanisme si on recoit d'autre requete lorsqu'on attends de recevoir le reply
+	var okHanShake chan bool
+	if peerName == utils.ServerName {
+		utils.MuPWC.Lock()
+		okHanShake = make(chan bool)
+		utils.PeersWaitToConnect[peerName] = okHanShake
+		utils.MuPWC.Unlock()
 
-	utils.MuPWC.Lock()
-	okHanShake := make(chan bool)
-	utils.PeersWaitToConnect[peerName] = okHanShake
-
-	utils.MuPWC.Unlock()
+	}
 
 	var peerAddr string
 	for _, item := range peerAddress {
@@ -140,7 +142,19 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	}
 
 	fmt.Println("avant attente")
-	ok := <-okHanShake
+	var ok bool
+	if peerName == utils.ServerName {
+		select {
+		case ok = <-okHanShake:
+
+		case <-time.After(30 * time.Second):
+			ok = false
+
+		}
+	} else {
+		ok = true
+	}
+
 	fmt.Println("apres attente hanshake")
 	if ok {
 		peer, ok := utils.GetPeer(peerAddr)
@@ -633,6 +647,11 @@ func main() {
 
 		}
 
+		_, err = os.Stat("Downloads")
+		if err != nil {
+			os.Mkdir("Downloads", 0755)
+		}
+
 		tmp1(conn, scan, &peer)
 	}
 
@@ -673,6 +692,8 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	GetEntries(tmp, entries, peer, root)
 
 	parentNode := root
+	var pentryname string
+	var entryname string
 	for {
 		fmt.Println("all entryname you can enter :")
 		for name, _ := range entries {
@@ -680,7 +701,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 		}
 		fmt.Println("Enter a entryname to get or enter \"..\" ")
 		scan.Scan()
-		entryname := scan.Text()
+		entryname = scan.Text()
 		hash, ok := entries[entryname]
 		if utils.Debug {
 			fmt.Println("file enter :", entryname)
@@ -704,7 +725,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 			newnode, find := src.SearchFromHash(root, hash)
 			if find != -1 {
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
-					src.NodeToFic(newnode, entryname)
+					src.NodeToFic(newnode, "Downloads/"+entryname)
 
 				} else {
 					entries = make(map[string]([]byte))
@@ -732,8 +753,10 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 						Content: tmp[40:],
 					}
 					parentNode.Childrens = append(parentNode.Childrens, newNode)
+					fmt.Println("addNode ", entryname, "to ", pentryname)
 					GetEntries(tmp, entries, peer, newNode)
 					parentNode = newNode
+					pentryname = entryname
 
 				}
 			}

@@ -113,8 +113,8 @@ var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, Fenetr
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
-const TestTree = true
-const ThreadDebug = true
-const Debug = true
+const TestTree = false
+const ThreadDebug = false
+const Debug = false
 
 const InteractionTerminal = true
