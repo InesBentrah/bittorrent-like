@@ -541,6 +541,8 @@ func main() {
 		if err != nil {
 			log.Fatal("After ListenUDP", err)
 		}
+		connCommu = conn
+
 		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
 
 		//go ThreadControl()
@@ -570,6 +572,11 @@ func main() {
 
 			}()
 		}
+		fmt.Println("addr enregistrer")
+		time.Sleep(1 * time.Second)
+		for _, addr := range src.GetPeerAdresses(utils.Username) {
+			fmt.Println(addr)
+		}
 
 		//* thread pour clean les peer non connecter
 		go func() {
@@ -588,50 +595,52 @@ func main() {
 			}
 
 		}()
-		// listPeer := src.GetPeersList()
+		listPeer := src.GetPeersList()
 
 		time.Sleep(1 * time.Second)
 		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
 
-		// fmt.Println("List of peers : ")
-		// for x, item := range listPeer {
-		// 	fmt.Println(x, " : ", item)
-		// }
+		var peer utils.Peer
 
-		// connCommu = conn
+		// start to connect
 
-		// fmt.Print("A qui voulais vous vous connectez (numéro)?")
-		// scan.Scan()
-		// peer := strings.TrimSpace(scan.Text())
+		for {
+			fmt.Println("List of peers : ")
+			for i, item := range listPeer {
+				fmt.Println(i, ":", item)
+			}
+			scan.Scan()
+			peername := scan.Text()
+			fmt.Println("peername choose :", peername)
 
-		// peerIndex, _ := strconv.Atoi(peer)
-		// fmt.Println("numero entree", peerIndex)
-		// fmt.Println("-", listPeer[peerIndex], "-")
+			addr, ok := utils.GetPeerAddr(peername)
+			if !ok {
+				ok, addr := HandShake(peername, connCommu)
+				if !ok {
+					log.Println("cant reach choose another ")
+				} else {
+					peer, _ = utils.GetPeer(addr)
+					break
+				}
+			} else {
+				peer, _ = utils.GetPeer(addr)
+				break
+			}
 
-		// res, _ := HandShake(listPeer[peerIndex], conn)
+		}
 
-		//if !res {
-		//	log.Fatal("Can't reach ", listPeer[peerIndex])
-		//}
+		tmp1(conn, scan, &peer)
 
-		// tmp1(conn, scan, listPeer[peerIndex])
-
-		//src.NATTraversal(conn, src.GetPeerAdresses(listPeer[peerIndex])[0], privateKey)
 		for {
 
 		}
 
 	}
+
 }
 
-func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peerName string) {
-	peerAddr := src.GetPeerAdresses(peerName)
+func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	fmt.Println("==>> Recherche de la clé public du serveur")
-	peer := utils.FindPeer(peerAddr[0], utils.PeersConnected)
-	if peer == nil {
-		fmt.Println("Echec de la recherche de la clé du serveur !!!")
-		return
-	}
 
 	// Demande du root du serveur
 	fmt.Println("==>> Demande du root ")
@@ -642,6 +651,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peerName string) {
 	}
 
 	roohash := tmp[7 : 7+32]
+	println("roothash", string(roohash))
 
 	// get node rooot
 
@@ -700,32 +710,22 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peerName string) {
 
 	}
 
-	/*
-		if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
-			tmp, _ := src.SendDatumRequest(conn, Server.Adresse, nameFile, Value[0:32], Server.Key, true)
-			fmt.Println("Type de noeud : ", tmp[39])
-		} else {
-
-
-		}
-
-		fmt.Println("en dehird de la boucle")
-	*/
-
 }
 
 func FindDirOfafile(filename string, root *utils.Node) (*utils.Node, bool) {
-	if root.Type == utils.CHUNK || root.Type == utils.BIG {
+
+	switch root.Type {
+	case utils.CHUNK, utils.BIG:
 		return nil, false
-	} else if root.Type == utils.DIRECTORY {
+	case utils.DIRECTORY:
 		for i := 0; i < len(root.Content); i += 64 {
 			if string(root.Content[i:i+32]) == filename {
 				return root, true
 			}
 		}
 		return nil, false
+	case utils.BIGDIRECTORY:
 
-	} else {
 		for _, children := range root.Childrens {
 			parent, ok := FindDirOfafile(filename, children)
 			if ok {
@@ -733,6 +733,9 @@ func FindDirOfafile(filename string, root *utils.Node) (*utils.Node, bool) {
 			}
 		}
 		return nil, false
+	default:
+		return nil, false
+
 	}
 
 }
@@ -740,8 +743,9 @@ func FindDirOfafile(filename string, root *utils.Node) (*utils.Node, bool) {
 func GetEntries(dataReply []byte, entries map[string]([]byte), Server *utils.Peer, root *utils.Node) {
 	fmt.Println("datagram", len(dataReply))
 	fmt.Println("value", len(dataReply[40:]))
-	fmt.Println("root", root)
-	if dataReply[39] == utils.DIRECTORY {
+
+	switch dataReply[39] {
+	case utils.DIRECTORY:
 		fmt.Println("AJOUTER DANS LE MAP")
 		for i := 40; i < len(dataReply); i += 64 {
 			entryname := string(dataReply[i : i+32])
@@ -749,8 +753,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), Server *utils.Pee
 			hash := dataReply[i+32 : i+64]
 			entries[entryname] = hash
 		}
-
-	} else if dataReply[39] == utils.BIGDIRECTORY {
+	case utils.BIGDIRECTORY:
 
 		root.Childrens = make([]*utils.Node, (len(dataReply)-40)/32)
 
@@ -773,12 +776,15 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), Server *utils.Pee
 			}
 
 		}
-	} else {
+
+	default:
 		fmt.Println("not dir nor BigDir")
+
 	}
+
 }
 
-func GetFile(dataReply []byte, Server *utils.Peer) *utils.Node {
+func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 	if dataReply[39] == utils.CHUNK {
 		return &utils.Node{
 			Type:    utils.CHUNK,
@@ -799,8 +805,8 @@ func GetFile(dataReply []byte, Server *utils.Peer) *utils.Node {
 			wg.Add(1)
 			go func(j int) {
 				defer wg.Done()
-				rp, _ := src.SendDatumRequest(connCommu, Server.Adresse, dataReply[i:i+32], Server.Key)
-				tabNode[j] = GetFile(rp, Server)
+				rp, _ := src.SendDatumRequest(connCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
+				tabNode[j] = GetFile(rp, peer)
 			}(j)
 			j++
 		}

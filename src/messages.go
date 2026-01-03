@@ -49,7 +49,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	utils.MuFS.Unlock()
 	for {
 		if utils.Debug {
-			fmt.Println("(SendRequest) avant WriteTo")
+			fmt.Println("(SendRequest) avant WriteTo ", destAddr)
 		}
 		n, err := conn.WriteTo(request, destAddr)
 		if err != nil {
@@ -102,6 +102,11 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				fmt.Println(" SendRequest : id envoyé", idRq)
 				fmt.Println(" SendRequest : len msg", length)
 				fmt.Println(" SendRequest : typemsg", typemsg)
+			}
+
+			if len(buffer) != (7 + int(length) + 64) {
+				SendErrorReply(conn, destAddr, idReply, "length not correct")
+				return nil, -1
 			}
 
 			signature := buffer[7+length:]
@@ -615,7 +620,7 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 			log.Println("failed : Send KeepAlive to", destAddr)
 		}
 
-		min := time.Now().Add(5 * time.Minute)
+		min := time.Now().Add(3 * time.Minute)
 
 		for addr, expireTime := range utils.PeersMaintainConnection {
 			if expireTime.Before(min) {
@@ -639,7 +644,6 @@ func NATTraversal(conn *net.UDPConn, peerAddr string, privateKey *ecdsa.PrivateK
 
 	SendNatTraversalRequest(conn, dst, privateKey)
 
-	SendPingRequest(conn, peerAddr)
 	return true
 	// *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
 }
