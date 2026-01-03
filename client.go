@@ -712,6 +712,8 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 				parentNode, ok = getParentOfNode(root, parentNode)
 				if ok {
 					getNameEntry(parentNode.Content, entries)
+				} else {
+
 				}
 
 			} else {
@@ -724,6 +726,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 
 			newnode, find := src.SearchFromHash(root, hash)
 			if find != -1 {
+
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
 					src.NodeToFic(newnode, "Downloads/"+entryname)
 
@@ -781,6 +784,7 @@ func getParentOfNode(root *utils.Node, fnode *utils.Node) (*utils.Node, bool) {
 				if child == fnode {
 					return curr, true
 				}
+				stack = append(stack, child)
 			}
 		}
 	}
