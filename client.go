@@ -733,7 +733,6 @@ func FindDirOfafile(filename string, root *utils.Node) (*utils.Node, bool) {
 func GetEntries(dataReply []byte, entries map[string]([]byte), Server *utils.Peer, root *utils.Node) {
 	fmt.Println("datagram", len(dataReply))
 	fmt.Println("value", len(dataReply[40:]))
-	fmt.Println("root", root)
 	if dataReply[39] == utils.DIRECTORY {
 		fmt.Println("AJOUTER DANS LE MAP")
 		for i := 40; i < len(dataReply); i += 64 {
