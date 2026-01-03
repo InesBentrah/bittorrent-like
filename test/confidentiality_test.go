@@ -73,21 +73,21 @@ func Test3EncryptionDecryption(t *testing.T) {
 
 	sharedSecretBob := getSecretKey_test(BobKeys.PrivateKeyCrypto, AliceKeys.PublicKeyCrypto)
 
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("Message avant chiffrement : ", message)
 	}
 
 	// Chiffrement du message
 	encrypted := utils.Encryption(message, sharedSecretBob)
 
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("Message après chiffrement : ", encrypted)
 	}
 
 	// Déchiffrement du message
 	decrypted := utils.Decryption(encrypted, sharedSecretBob)
 
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("Message après déchiffrement : ", decrypted)
 	}
 

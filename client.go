@@ -39,7 +39,7 @@ func ThreadListener(conn *net.UDPConn) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if utils.Debug {
+		if utils.DebugGlobal {
 			log.Println("****ThreadListener*******")
 			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
 			log.Println("ThreadListener", "type msg ", buffer[4])
@@ -91,7 +91,7 @@ func ThreadHandlerRquest(conn *net.UDPConn) {
 }
 
 func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("*** HANDSHAKE ***")
 	}
 	peerAddress := src.GetPeerAdresses(peerName)
@@ -575,7 +575,6 @@ func main() {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, publicKey) {
 						fmt.Println("Published the key")
-						utils.RemovePeerConnected(utils.ServerName)
 						HandShake(utils.ServerName, conn)
 					} else {
 						fmt.Println("Not published ")
@@ -640,7 +639,7 @@ func main() {
 }
 
 func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("==>> Recherche de la clé public du serveur")
 		// Demande du root du serveur
 		fmt.Println("==>> Demande du root ")
@@ -683,7 +682,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 		scan.Scan()
 		entryname := scan.Text()
 		hash, ok := entries[entryname]
-		if utils.Debug {
+		if utils.DebugGlobal {
 			fmt.Println("file enter :", entryname)
 		}
 		if !ok {
@@ -705,7 +704,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 			newnode, find := src.SearchFromHash(root, hash)
 			if find != -1 {
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
-					src.NodeToFic(newnode, entryname)
+					src.NodeToFic(peer, newnode, entryname)
 
 				} else {
 					entries = make(map[string]([]byte))
@@ -721,9 +720,10 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 					continue
 				}
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
+					fmt.Println("file enter :", entryname)
 					node := GetFile(tmp, peer)
 					parentNode.Childrens = append(parentNode.Childrens, node)
-					src.NodeToFic(node, "Downloads/"+entryname)
+					src.NodeToFic(peer, node, entryname)
 				} else {
 
 					entries = make(map[string]([]byte))
@@ -774,14 +774,14 @@ func getNameEntry(value []byte, entries map[string]([]byte)) {
 }
 
 func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer, root *utils.Node) {
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("datagram", len(dataReply))
 		fmt.Println("value", len(dataReply[40:]))
 	}
 
 	switch dataReply[39] {
 	case utils.DIRECTORY:
-		if utils.Debug {
+		if utils.DebugGlobal {
 			fmt.Println("AJOUTER DANS LE MAP")
 		}
 		getNameEntry(dataReply[40:], entries)
@@ -792,12 +792,12 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 		j := 0
 
 		for i := 40; i < len(dataReply); i += 32 {
-			if utils.Debug {
+			if utils.DebugGlobal {
 				fmt.Println("start ", i, "end", i+32)
 				fmt.Println(connCommu)
 			}
 			rp, ok := src.SendDatumRequest(connCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
-			if utils.Debug {
+			if utils.DebugGlobal {
 				fmt.Println("apres SendDatum")
 			}
 			if ok == -1 {

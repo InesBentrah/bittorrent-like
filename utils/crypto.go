@@ -101,8 +101,8 @@ func GetSecretKey(peerPublicKey *ecdh.PublicKey) []byte {
 	return secret
 }
 
-func Encryption(datagram []byte, key []byte) []byte {
-	block, err := aes.NewCipher(key)
+func Encryption(data []byte, key *ecdh.PublicKey) []byte {
+	block, err := aes.NewCipher(GetSecretKey(key))
 	if err != nil {
 		fmt.Println("Error while creating the cipher block : ", err)
 		return nil
@@ -120,11 +120,11 @@ func Encryption(datagram []byte, key []byte) []byte {
 		return nil
 	}
 
-	return aescgm.Seal(nil, nonce, datagram, nil)
+	return aescgm.Seal(nil, nonce, data, nil)
 }
 
-func Decryption(encrypted []byte, key []byte) []byte {
-	block, err := aes.NewCipher(key)
+func Decryption(encrypted []byte, key *ecdh.PublicKey) []byte {
+	block, err := aes.NewCipher(GetSecretKey(key))
 	if err != nil {
 		fmt.Println("Error while creating the cipher block : ", err)
 		return nil

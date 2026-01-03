@@ -23,7 +23,7 @@ func GetRequest(url string) []byte {
 		fmt.Println("Error while reading the peers list : ", err)
 		return nil
 	}
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println(resp.StatusCode)
 		fmt.Println("GetRequestFini")
 	}
@@ -55,6 +55,9 @@ func GetCryptographickeys(peername string) []byte {
 }
 
 func Subscribe(name string, publicKey *ecdsa.PublicKey) bool {
+	if utils.DebugGlobal {
+		fmt.Println("*** Subscribe ***")
+	}
 	client := &http.Client{}
 
 	request, err := http.NewRequest("PUT", utils.ServeurAddress+"/peers/"+name+"/key", bytes.NewReader(utils.FormatPublicKey(publicKey)))
@@ -68,7 +71,7 @@ func Subscribe(name string, publicKey *ecdsa.PublicKey) bool {
 		fmt.Println("Error while trying to subscribe : ", err)
 		return false
 	}
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("public key envoyé ", utils.FormatPublicKey(publicKey))
 		fmt.Println("code de reponse", resp.StatusCode)
 	}

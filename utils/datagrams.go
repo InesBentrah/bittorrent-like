@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"encoding/binary"
 	"fmt"
+	"log"
 	"net"
 )
 
@@ -59,7 +60,7 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, secret []byte) []byte {
+func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
 	if reply && accept {
 		lValue := len(node.Content)
 		msg := make([]byte, 7+32+1+lValue)
@@ -72,8 +73,8 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, s
 
 		copy(msg[7:], GetHashOfNode(node))
 		msg[39] = uint8(node.Type)
-		if node.Type == CHUNK && secret != nil {
-			copy(msg[40:], Encryption(node.Content, secret))
+		if node.Type == CHUNK && key != nil {
+			copy(msg[40:], Encryption(node.Content, key))
 		} else {
 			fmt.Println("node content :", node.Content)
 			copy(msg[40:], node.Content)
@@ -160,18 +161,16 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
 	return msg
 }
 
-func GetChatMsg(id uint32, chatmsg string, privateKey *ecdsa.PrivateKey) []byte {
+func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
 	sizemsg := 1024 - len(Username) - 1 - 64 // 64 pour la signature
 	if len(chatmsg) > sizemsg {
 		log.Panic("msg too long need : len(msg)<=", sizemsg)
 	}
-	/* preparer la taille de msg */
 
 	chatmsgB := []byte(chatmsg)
 	chatmsgB[sizemsg-1] = 0
-	chatmsg = string(chatmsgB)
 
-	msgTosend := Username + ":" + chatmsg
+	msgTosend := append([]byte(Username+" : "), chatmsg...)
 
 	length := uint16(len(msgTosend))
 	msg := make([]byte, 7+length)
@@ -180,7 +179,7 @@ func GetChatMsg(id uint32, chatmsg string, privateKey *ecdsa.PrivateKey) []byte 
 	msg[4] = uint8(ChatRequest)
 
 	binary.BigEndian.PutUint16(msg[5:7], length)
-	copy(msg[7:], []byte(msgTosend))
+	copy(msg[7:], Encryption(msgTosend, cryptoKey))
 
 	return SignMessage(msg, privateKey)
 
