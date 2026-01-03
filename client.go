@@ -722,7 +722,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
 					node := GetFile(tmp, peer)
 					parentNode.Childrens = append(parentNode.Childrens, node)
-					src.NodeToFic(node, entryname)
+					src.NodeToFic(node, "Downloads/"+entryname)
 				} else {
 
 					entries = make(map[string]([]byte))
