@@ -519,8 +519,11 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		fmt.Println("code : ", DatumReply[4])
 		fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
 		fmt.Println("hash : ", DatumReply[7:39])
-		fmt.Println("type de noeud : ", int(DatumReply[40]))
-		fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
+		fmt.Println("type de noeud : ", int(DatumReply[39]))
+		if len(DatumReply) > 40 {
+			fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
+
+		}
 	} //} else {
 	//	DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, -1, data[4:], nil, secret), privateKey)
 	// }
