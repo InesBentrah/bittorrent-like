@@ -83,7 +83,7 @@ func CreateDirectory(filesnames []string) *utils.Node {
 
 			children = append(children, node)
 
-			if utils.Debug {
+			if utils.DebugGlobal {
 
 				fmt.Println("Child n°", i, " : ", (children[i].Childrens[0]))
 				fmt.Println("Nombre of childrens", i, " : ", len(children))
@@ -100,12 +100,12 @@ func CreateDirectory(filesnames []string) *utils.Node {
 		}
 	}
 
-	if utils.Debug {
+	if utils.DebugGlobal {
 		fmt.Println("Directory size : ", len(children))
 
 	}
 	for i, child := range children {
-		if utils.Debug || child == &(utils.Node{}) {
+		if utils.DebugGlobal || child == &(utils.Node{}) {
 			fmt.Println("c'est la merde....")
 			fmt.Println("Type of child : ", child.Type)
 			fmt.Println("Child n°", i, " : ", child)
@@ -160,14 +160,14 @@ func CreateNode(filename string) *utils.Node {
 	file, err := os.Open(filename)
 
 	if err == os.ErrNotExist {
-		if utils.Debug {
+		if utils.DebugGlobal {
 			fmt.Printf("Error while opening the non existing file %s", filename)
 
 		}
 		return nil
 	}
 	if err != nil {
-		if utils.Debug {
+		if utils.DebugGlobal {
 
 			fmt.Printf("Error while opening the file %s : %s", filename, err)
 		}
@@ -177,13 +177,13 @@ func CreateNode(filename string) *utils.Node {
 
 	info, _ := file.Stat()
 	if info.Size() <= 1024 {
-		if utils.Debug {
+		if utils.DebugGlobal {
 
 			fmt.Println("Vamos a creer un chunk !!!")
 		}
 		return CreateChunk(file, 0)
 	} else if info.Size() <= (1024 * 32) {
-		if utils.Debug {
+		if utils.DebugGlobal {
 
 			fmt.Println("Vamos a creer un big !!!")
 		}
@@ -196,7 +196,7 @@ func CreateNode(filename string) *utils.Node {
 		size := int64(info.Size())
 		totalBig := (size + chunkBig - 1) / chunkBig
 		tabNode := make([]*utils.Node, totalBig)
-		if utils.Debug {
+		if utils.DebugGlobal {
 			fmt.Println("Totalbig ", totalBig)
 
 		}
@@ -210,7 +210,7 @@ func CreateNode(filename string) *utils.Node {
 				defer wg.Done()
 				node := CreateNodeAux(file, sizeNode, index)
 				tabNode[i] = node
-				if utils.Debug {
+				if utils.DebugGlobal {
 					fmt.Println("thread ", i, "startindex", index, "size ", sizeNode)
 
 				}
@@ -280,8 +280,13 @@ func TabToNode(tabNode []*utils.Node) []*utils.Node {
 	return tabNode
 }
 
-func NodeToFic(root *utils.Node, filename string) {
-	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+func NodeToFic(peer *utils.Peer, root *utils.Node, filename string) {
+	// test de creation du file downloads
+	if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
+		os.Mkdir("Downloads/"+peer.Name, 0755)
+	}
+
+	file, err := os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -394,12 +399,12 @@ func copieToOut(files []string) []string {
 }
 
 func CreateTree(files []string) *utils.Node {
-	if utils.Debug {
+	if utils.DebugGlobal {
 
 		fmt.Println("*** CreateTree ***")
 	}
 	if len(files) <= 16 {
-		if utils.Debug {
+		if utils.DebugGlobal {
 			fmt.Println("*** entree dans createdirectory ***")
 		}
 		node := CreateDirectory(files)
@@ -415,7 +420,7 @@ func CreateTree(files []string) *utils.Node {
 		size := int64(len(files))
 		totalBigDir := (size + chunkBigDir - 1) / chunkBigDir
 		tabDir := make([]*utils.Node, totalBigDir)
-		if utils.Debug {
+		if utils.DebugGlobal {
 			fmt.Println("Totalbig ", totalBigDir)
 		}
 
@@ -498,7 +503,7 @@ func CreateFileFromData(namePeer string, datagramReceived []byte, nameFile strin
 	// infos de la data
 	lenHashReceived := binary.BigEndian.Uint16(datagramReceived[5:7])
 	valueReceived := datagramReceived[7+32+1 : 7+lenHashReceived] // contient la value
-	if utils.Debug {
+	if utils.DebugGlobal {
 
 		fmt.Println("FileName asked : ", nameFile)
 	}
@@ -605,8 +610,7 @@ func SearchFromHash(root *utils.Node, hash []byte) (*utils.Node, int) {
 		}, -1
 	}
 
-	if utils.Debug {
-
+	if utils.DebugGlobal {
 		fmt.Println("*** SearchFromHash ***")
 		log.Println("Hash du node :", utils.GetHashOfNode(*root))
 		log.Println("Hash rechercher :", hash)

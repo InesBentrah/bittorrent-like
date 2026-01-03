@@ -29,8 +29,8 @@ func FindNamePeer(con net.Conn, peers map[string]Peer) string {
 	return ""
 }
 
-func FindPeer(peerAddr string, peers map[string]Peer) *Peer {
-	for _, peer := range peers {
+func FindPeer(peerAddr string) *Peer {
+	for _, peer := range PeersConnected {
 		if peer.Adresse == peerAddr {
 			return &peer
 		}

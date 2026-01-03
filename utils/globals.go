@@ -56,16 +56,16 @@ type Directory struct {
 }
 
 type Peer struct {
-	Name       string
-	Key        *ecdsa.PublicKey
-	CryptoKey  *ecdh.PublicKey
-	Adresse    string
-	ExpireTime time.Time
-	// *** A METTRE EN PLACE ***
-	Intermediaire  bool
+	Name           string
+	Key            *ecdsa.PublicKey
+	CryptoKey      *ecdh.PublicKey
+	Adresse        string
+	ExpireTime     time.Time
+	Intermediary   bool
 	sendHelloRq    bool
 	receiveHelloRq bool
-	Secret         []byte
+	Root           Node
+	Chat           []string
 }
 
 type Datagramme struct {
@@ -114,8 +114,8 @@ var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, Fenetr
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
-const TestTree = false
-const ThreadDebug = false
-const Debug = false
+const TestTree = true
+const ThreadDebug = true
+const DebugGlobal = true
 
 const InteractionTerminal = true

@@ -78,7 +78,11 @@ func Test3PingRequest(t *testing.T) {
 func Test4DataRequest(t *testing.T) {
 	hash := []byte("test")
 	id := uint32(123456789)
+<<<<<<< HEAD
 	dataRequest := utils.GetDatum(id, false, false, -1, hash, nil, nil)
+=======
+	dataRequest := utils.GetDatum(id, false, false, hash, nil)
+>>>>>>> c4c22a7 (Intermediaire, cleaanup du code, debut de confidentialité)
 
 	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
