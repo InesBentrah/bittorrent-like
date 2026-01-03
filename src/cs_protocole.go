@@ -19,7 +19,7 @@ func GetRequest(url string) []byte {
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
-	if err != nil {
+	if err != nil || resp.StatusCode == http.StatusNotFound {
 		fmt.Println("Error while reading the peers list : ", err)
 		return nil
 	}

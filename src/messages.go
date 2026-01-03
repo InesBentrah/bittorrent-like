@@ -36,7 +36,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	value, ok := utils.GetPeer(destAddr.String())
 
 	if ok {
-		value.ExpireTime = time.Now().Add(5 * time.Minute)
+		value.ExpireTime = time.Now().Add(3 * time.Minute)
 	}
 
 	id := binary.BigEndian.Uint32(request[:4])
@@ -49,7 +49,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	utils.MuFS.Unlock()
 	for {
 		if utils.Debug {
-			fmt.Println("(SendRequest) avant WriteTo ", destAddr)
+			fmt.Println("(SendRequest) avant WriteTo ", destAddr, " rq id ", idstr)
 		}
 		n, err := conn.WriteTo(request, destAddr)
 		if err != nil {
@@ -251,10 +251,10 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPubli
 	if peer == nil {
 		return nil, -1
 	} else {
-		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, utils.Node{}, peer.Secret)
+		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, utils.Node{}, hash, peer.Secret)
 		OkSend <- true
-		defer func() { <-OkSend }()
 		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, DatumRq)
+		<-OkSend
 		//fmt.Println("data : ", data)
 		return data, x
 	}
@@ -490,10 +490,10 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 	node, ty := SearchFromHash(*utils.Root, data[7:39])
 
 	if ty == -1 {
-		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, node, nil), privateKey)
+		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, node, nil, nil), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
-		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, node, nil)
+		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, node, nil, nil)
 
 		fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
 		fmt.Println("code : ", DatumReply[4])
@@ -614,13 +614,20 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 		if utils.Debug {
 			log.Println("Send keepAlive")
 		}
-		if SendPingRequest(conn, destAddr) != nil {
-			log.Println("succed : Send KeepAlive to", destAddr)
-		} else {
-			log.Println("failed : Send KeepAlive to", destAddr)
-		}
 
-		min := time.Now().Add(3 * time.Minute)
+		go func(destaddr string) {
+			if SendPingRequest(conn, destaddr) != nil {
+				log.Println("succed : Send KeepAlive to", destAddr)
+				utils.MuPMC.Lock()
+				utils.PeersMaintainConnection[destaddr] = time.Now().Add(3 * time.Minute)
+				utils.MuPMC.Unlock()
+			} else {
+				log.Println("failed : Send KeepAlive to", destAddr)
+			}
+
+		}(destAddr)
+
+		min := time.Now().Add(5 * time.Minute)
 
 		for addr, expireTime := range utils.PeersMaintainConnection {
 			if expireTime.Before(min) {

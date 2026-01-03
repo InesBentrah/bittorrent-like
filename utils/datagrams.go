@@ -59,7 +59,7 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, node Node, secret []byte) []byte {
+func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, secret []byte) []byte {
 	if reply && accept {
 		lValue := len(node.Content)
 		msg := make([]byte, 7+32+1+lValue)
@@ -93,7 +93,7 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, secret []byte) []by
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
 
-		copy(msg[7:], GetHashOfNode(node))
+		copy(msg[7:], hashforRq)
 
 		return msg
 	}

@@ -81,7 +81,10 @@ func ThreadHandlerRquest(conn *net.UDPConn) {
 		if utils.ThreadDebug {
 			fmt.Println("ThreadHandlerRequest", len(data.Data))
 		}
-		src.HandleRequest(conn, data.SenderAddr, data.Data, privateKey)
+		go func(rq utils.Datagramme) {
+			src.HandleRequest(conn, data.SenderAddr, data.Data, privateKey)
+
+		}(data)
 	}
 
 }
@@ -651,7 +654,6 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	}
 
 	roohash := tmp[7 : 7+32]
-	println("roothash", string(roohash))
 
 	// get node rooot
 
