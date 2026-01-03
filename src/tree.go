@@ -602,7 +602,7 @@ func PrintArbre(root utils.Node) {
 	}
 }
 
-func SearchFromHash(root *utils.Node, hash []byte) (*utils.Node, int) {
+func SearchFromHash(root *utils.Node, hash []byte, peer *utils.Peer) (*utils.Node, int) {
 	if root == nil {
 		return &utils.Node{
 			Type:    1,
@@ -618,12 +618,18 @@ func SearchFromHash(root *utils.Node, hash []byte) (*utils.Node, int) {
 		log.Println("Nombre d'enfants du node :", len(root.Childrens))
 	}
 
-	if bytes.Equal(utils.GetHashOfNode(*root), hash) {
-		return root, int(root.Type)
+	if root.Type == utils.CHUNK && peer.CryptoKey != nil {
+		if bytes.Equal(utils.GetHashOfNode(*root), utils.Decryption(hash, peer.CryptoKey)) {
+			return root, int(root.Type)
+		}
+	} else {
+		if bytes.Equal(utils.GetHashOfNode(*root), hash) {
+			return root, int(root.Type)
+		}
 	}
 
 	for _, node := range root.Childrens {
-		tmp, ty := SearchFromHash(node, hash)
+		tmp, ty := SearchFromHash(node, hash, peer)
 		if ty != -1 {
 			return tmp, ty
 		}
