@@ -118,3 +118,8 @@ const ThreadDebug = false
 const DebugGlobal = false
 
 const InteractionTerminal = true
+
+var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
+var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
+
+var ConnCommu *net.UDPConn = nil
