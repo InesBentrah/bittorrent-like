@@ -578,11 +578,7 @@ func PrintArbre(root *utils.Node) {
 					stack = append(stack, node)
 					name := string(curr.Content[i*64 : i*64+32])
 					stackS = append(stackS, currp+"/"+name+"(big-dir)")
-				} else {
-					fmt.Println("le type ", node.Type)
 				}
-				hash := curr.Content[i*64+32 : (i+1)*64]
-				fmt.Println("if  hash(data)== hash ", bytes.Equal(utils.GetHashOfNode(*node), hash))
 			}
 		} else if curr.Type == utils.BIGDIRECTORY {
 			for _, node := range curr.Childrens {
