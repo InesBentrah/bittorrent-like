@@ -230,8 +230,11 @@ func SendRootRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.Pu
 		return codeReply == utils.RootReply
 	}
 	OkSend <- true
+	fmt.Println("send root : ", RootRq)
 	data, n := SendRequest(conn, destAddrUDP, destPublicKey, okreply, RootRq)
 	<-OkSend
+
+	fmt.Println("rootRply receive  type", data[4], data)
 	return data, n
 }
 
@@ -324,6 +327,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 
 		//HelloRquest
 	case utils.HelloRequest:
+
 		return SendHelloReply(conn, senderAddr, data, privateKey)
 
 	//RootRequest
@@ -432,16 +436,18 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 	if utils.DebugGlobal {
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 	}
+	if string(sendername) != utils.ServerName {
+		newPeer :=
+			utils.Peer{
+				Name:         string(sendername),
+				Key:          peerPublicKey,
+				Adresse:      senderAddr.String(),
+				Intermediary: true,
+				ExpireTime:   time.Now().Add(5 * time.Minute),
+			}
+		utils.AddPeerConnected(newPeer)
 
-	newPeer :=
-		utils.Peer{
-			Name:         string(sendername),
-			Key:          peerPublicKey,
-			Adresse:      senderAddr.String(),
-			Intermediary: true,
-			ExpireTime:   time.Now().Add(5 * time.Minute),
-		}
-	utils.AddPeerConnected(newPeer)
+	}
 
 	return 1
 }
@@ -691,8 +697,6 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 
 	for {
 
-		time.Sleep(3 * time.Minute)
-
 		if SendPingRequest(conn, destAddr) != nil {
 			if utils.DebugGlobal {
 				log.Println("succed : keepalive")
@@ -703,6 +707,8 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 			}
 
 		}
+
+		time.Sleep(3 * time.Minute)
 
 	}
 
