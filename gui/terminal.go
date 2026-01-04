@@ -8,7 +8,6 @@ import (
 	"os"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
-	"strings"
 	"sync"
 	"time"
 )
@@ -16,8 +15,6 @@ import (
 func GuiTerminal() {
 	// boucle to enter a peername
 	scan := bufio.NewScanner(os.Stdin)
-
-	utils.Root = src.ChooseRoot(scan)
 
 	// fmt.Println("node content : ", (utils.Root).Content)
 	for {
@@ -46,7 +43,7 @@ func GuiTerminal() {
 	}
 	utils.ConnCommu = conn
 
-	fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+	//fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
 
 	//go ThreadControl()
 
@@ -144,7 +141,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 		if utils.DebugGlobal {
 			fmt.Println("AJOUTER DANS LE MAP")
 		}
-		getNameEntry(dataReply[40:], entries)
+		src.GetNameEntry(dataReply[40:], entries)
 	case utils.BIGDIRECTORY:
 
 		root.Childrens = make([]*utils.Node, (len(dataReply)-40)/32)
@@ -273,9 +270,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 				entries = make(map[string]([]byte))
 				parentNode, ok = getParentOfNode(root, parentNode)
 				if ok {
-					getNameEntry(parentNode.Content, entries)
-				} else {
-
+					src.GetNameEntry(parentNode.Content, entries)
 				}
 
 			} else {
@@ -294,7 +289,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 
 				} else {
 					entries = make(map[string]([]byte))
-					getNameEntry(newnode.Content, entries)
+					src.GetNameEntry(newnode.Content, entries)
 					parentNode = newnode
 
 				}
@@ -350,14 +345,5 @@ func getParentOfNode(root *utils.Node, fnode *utils.Node) (*utils.Node, bool) {
 				stack = append(stack, child)
 			}
 		}
-	}
-}
-
-func getNameEntry(value []byte, entries map[string]([]byte)) {
-	for i := 0; i < len(value); i += 64 {
-		entryname := string(value[i : i+32])
-		entryname = strings.TrimRight(string(entryname), "\x00 ")
-		hash := value[i+32 : i+64]
-		entries[entryname] = hash
 	}
 }

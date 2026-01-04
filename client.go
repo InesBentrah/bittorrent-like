@@ -377,6 +377,9 @@ func main() {
 		err := http.ListenAndServe(":8080", nil)
 		log.Fatal("ListenAndServe: ", err)
 	} else {
+		utils.Root = src.CreateTreeFromDir()
+		src.PrintArbre(utils.Root)
+		src.SearchFromHash(utils.Root, utils.GetHashOfNode(*utils.Root), utils.Server)
 		gui.GuiTerminal()
 
 	}
