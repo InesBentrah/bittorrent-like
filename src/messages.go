@@ -424,6 +424,11 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 		return -1
 	}
 
+	if string(sendername) == utils.ServerName {
+		utils.OkHelloRequestServer <- true
+
+	}
+
 	if utils.DebugGlobal {
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 	}

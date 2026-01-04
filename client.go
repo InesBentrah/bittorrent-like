@@ -107,21 +107,13 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	key := src.GetCryptographickeys(peerName)
 	if key == nil {
 		fmt.Println("key nil", key)
-		log.Fatal("Can't have key of Server")
+		return false, ""
 	}
 	peerPublicKey := utils.ParsePublicKey(key)
 
 	// Envoi HelloRequest. Comme on est en UDP ,
 	// une mécanisme de retransmission  est implémenté en backoff exponentielle
 	// Mais qu'il faut aussi mettre des mecanisme si on recoit d'autre requete lorsqu'on attends de recevoir le reply
-	var okHanShake chan bool
-	if peerName == utils.ServerName {
-		utils.MuPWC.Lock()
-		okHanShake = make(chan bool)
-		utils.PeersWaitToConnect[peerName] = okHanShake
-		utils.MuPWC.Unlock()
-
-	}
 
 	var peerAddr string
 	for _, item := range peerAddress {
@@ -140,42 +132,24 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 		}
 	}
-
-	fmt.Println("avant attente")
-	var ok bool
 	if peerName == utils.ServerName {
-		select {
-		case ok = <-okHanShake:
+		<-utils.OkHelloRequestServer
+	}
 
-		case <-time.After(30 * time.Second):
-			ok = false
-
+	peer, ok := utils.GetPeer(peerAddr)
+	if !ok {
+		newPeer := utils.Peer{
+			Name:       peerName,
+			Key:        peerPublicKey,
+			Adresse:    peerAddr,
+			ExpireTime: time.Now().Add(5 * time.Minute),
 		}
+
+		utils.AddPeerConnected(newPeer)
+		go src.KeepAlive(conn, peerAddr)
 	} else {
-		ok = true
+		peer.ExpireTime = time.Now().Add(5 * time.Minute)
 	}
-
-	fmt.Println("apres attente hanshake")
-	if ok {
-		peer, ok := utils.GetPeer(peerAddr)
-		if !ok {
-			newPeer := utils.Peer{
-				Name:       peerName,
-				Key:        peerPublicKey,
-				Adresse:    peerAddr,
-				ExpireTime: time.Now().Add(5 * time.Minute),
-			}
-
-			utils.AddPeerConnected(newPeer)
-			go src.KeepAlive(conn, peerAddr)
-		} else {
-			peer.ExpireTime = time.Now().Add(5 * time.Minute)
-		}
-
-	}
-	utils.MuPWC.Lock()
-	delete(utils.PeersWaitToConnect, peerAddr)
-	utils.MuPWC.Unlock()
 
 	return ok, peerAddr
 }
