@@ -744,6 +744,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 					continue
 				}
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
+					fmt.Println("file enter :", entryname)
 					node := GetFile(tmp, peer)
 					parentNode.Childrens = append(parentNode.Childrens, node)
 					src.NodeToFic(peer, node, entryname)
