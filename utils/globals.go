@@ -82,13 +82,15 @@ type ConfidentialityKeys struct {
 const FenetreSize = 16
 
 /*
-Liste des extensions disponibles :
-  - Mise en place de la confidentialité
+
+Liste des extensions disponibles (dans l'ordre) :
   - Possibilité de faire l'intermédiaire de la traversé de NAT
+  - Mise en place de la confidentialité
+  - Chat messages
+
 */
 
-// *** revoir si c'est la bonne manière de remplir le champs pour Hello
-const Nbr_extensions = (1 << 1) | (1 << 2)
+const Nbr_extensions = (1 << 1) | (1 << 2) | (1 << 3)
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
@@ -118,3 +120,8 @@ const ThreadDebug = false
 const DebugGlobal = true
 
 const InteractionTerminal = true
+
+var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
+var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
+
+var ConnCommu *net.UDPConn = nil
