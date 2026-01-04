@@ -427,35 +427,16 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 	if utils.DebugGlobal {
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 	}
-	// Reste à decider s'il faut envoyer un HelloRequest
-	// Pour finaliser le handshake.
 
-	utils.MuPWC.Lock()
-	okHanShake, ok := utils.PeersWaitToConnect[string(sendername)]
-	utils.MuPWC.Unlock()
-
-	if ok {
-		okHanShake <- true
-		return 1
-	} else {
-
-		go func() {
-			data := SendHelloRequest(conn, string(sendername), senderAddr.String(), peerPublicKey, privateKey)
-			inter := int((binary.BigEndian.Uint16(data[7:11]))&1) == 1
-			if data != nil {
-				newPeer :=
-					utils.Peer{
-						Name:         string(sendername),
-						Key:          peerPublicKey,
-						Adresse:      senderAddr.String(),
-						Intermediary: (data != nil && inter),
-						ExpireTime:   time.Now().Add(5 * time.Minute),
-					}
-				utils.AddPeerConnected(newPeer)
-			}
-		}()
-
-	}
+	newPeer :=
+		utils.Peer{
+			Name:         string(sendername),
+			Key:          peerPublicKey,
+			Adresse:      senderAddr.String(),
+			Intermediary: true,
+			ExpireTime:   time.Now().Add(5 * time.Minute),
+		}
+	utils.AddPeerConnected(newPeer)
 
 	return 1
 }
