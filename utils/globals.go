@@ -100,12 +100,11 @@ var AddrServeur net.Addr = nil
 var Username string
 var Root *Node
 
-var MuPWC sync.Mutex
+var MuPeerC sync.Mutex
 var PeersConnected map[string]Peer = make(map[string]Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
-var MuPeerC sync.Mutex
-var PeersWaitToConnect map[string]chan bool = make(map[string]chan bool)
+var OkHelloRequestServer chan bool = make(chan bool)
 
 var MuFS sync.Mutex
 var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
@@ -114,8 +113,8 @@ var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, Fenetr
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
-const TestTree = true
-const ThreadDebug = true
-const DebugGlobal = true
+const TestTree = false
+const ThreadDebug = false
+const DebugGlobal = false
 
 const InteractionTerminal = true
