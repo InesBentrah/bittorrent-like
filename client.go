@@ -150,7 +150,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
 	}
 
-	return ok, peerAddr
+	return true, peerAddr
 }
 
 func nameGet(w http.ResponseWriter, r *http.Request) {
