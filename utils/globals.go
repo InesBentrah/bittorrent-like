@@ -93,7 +93,7 @@ const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
 const RTTi int = 2
-const RTTseuil int = 30
+const RTTseuil int = 10
 
 var Server *Peer = nil
 var AddrServeur net.Addr = nil

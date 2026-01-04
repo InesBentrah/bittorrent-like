@@ -486,7 +486,9 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 		return -1
 	}
 
-	rootReply := utils.GetRoot(id, true, utils.GetHashOfNode(*utils.Root))
+	hash := utils.GetHashOfNode(*utils.Root)
+	fmt.Printf("hash to reply", hash)
+	rootReply := utils.GetRoot(id, true, hash)
 
 	if utils.DebugGlobal {
 		fmt.Println("Hash envoyé : ", utils.GetHashOfNode(*utils.Root))
@@ -515,7 +517,10 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		return -1
 	}
 
-	fmt.Println("Hash demandé : ", data[7:39])
+	if utils.DebugGlobal {
+		fmt.Println("Hash demandé : ", data[7:39])
+
+	}
 	node, ty := SearchFromHash(utils.Root, data[7:39], peer)
 
 	if ty == -1 {
@@ -524,11 +529,14 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 	} else {
 		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
 
-		fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
-		fmt.Println("code : ", DatumReply[4])
-		fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
-		fmt.Println("hash : ", DatumReply[7:39])
-		fmt.Println("type de noeud : ", int(DatumReply[39]))
+		if utils.DebugGlobal {
+			fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
+			fmt.Println("code : ", DatumReply[4])
+			fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
+			fmt.Println("hash : ", DatumReply[7:39])
+			fmt.Println("type de noeud : ", int(DatumReply[39]))
+		}
+
 		if len(DatumReply) > 40 {
 			fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
 
@@ -805,7 +813,9 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		}
 		utils.AddPeerConnected(newPeer)
 		go KeepAlive(conn, peerAddr)
-		fmt.Println("lancer KeepAlive")
+		if utils.DebugGlobal {
+			fmt.Println("lancer KeepAlive")
+		}
 	} else {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
 	}

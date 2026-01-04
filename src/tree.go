@@ -175,7 +175,6 @@ func CreateNode(filename string) *utils.Node {
 	info, _ := file.Stat()
 	if info.Size() <= 1024 {
 		if utils.DebugGlobal {
-
 			fmt.Println("Vamos a creer un chunk !!!")
 		}
 		return CreateChunk(file, 0)
@@ -604,11 +603,13 @@ func SearchFromHash(root *utils.Node, hash []byte, peer *utils.Peer) (*utils.Nod
 		}, -1
 	}
 
-	fmt.Println("*** SearchFromHash ***")
-	log.Println("Hash du node :", utils.GetHashOfNode(*root))
-	log.Println("Hash rechercher :", hash)
-	log.Println("Type du node :", root.Type)
-	log.Println("Nombre d'enfants du node :", len(root.Childrens))
+	if utils.DebugGlobal {
+		fmt.Println("*** SearchFromHash ***")
+		log.Println("Hash du node :", utils.GetHashOfNode(*root))
+		log.Println("Hash rechercher :", hash)
+		log.Println("Type du node :", root.Type)
+		log.Println("Nombre d'enfants du node :", len(root.Childrens))
+	}
 
 	if root.Type == utils.CHUNK && peer != nil && peer.CryptoKey != nil {
 		if bytes.Equal(utils.GetHashOfNode(*root), utils.Decryption(hash, peer.CryptoKey)) {
@@ -725,7 +726,6 @@ func parcourirArborescence(path string) *utils.Node {
 		wg.Wait()
 
 		tabDir = TabToDir(tabDir)
-		fmt.Println(len(tabDir))
 
 		root := &utils.Node{
 			Type: utils.BIGDIRECTORY,

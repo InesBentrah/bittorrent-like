@@ -66,7 +66,6 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, k
 	if reply && accept {
 		lValue := len(node.Content)
 		msg := make([]byte, 7+32+1+lValue)
-		fmt.Println("len msg ", msg)
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = DataReply
