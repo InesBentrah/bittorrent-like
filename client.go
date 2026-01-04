@@ -144,7 +144,6 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			Adresse:    peerAddr,
 			ExpireTime: time.Now().Add(5 * time.Minute),
 		}
-
 		utils.AddPeerConnected(newPeer)
 		go src.KeepAlive(conn, peerAddr)
 	} else {
