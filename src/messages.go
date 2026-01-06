@@ -41,11 +41,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	utils.FenetreSended[key] = ReplyCh
 	utils.MuFS.Unlock()
 
-	peer, okConnect := utils.GetPeer(destAddr.String())
-	if okConnect {
-		peer.ExpireTime = time.Now().Add(5 * time.Minute)
-	}
-
 	for {
 		if utils.DebugGlobal {
 			fmt.Println("(SendRequest) avant WriteTo")
@@ -99,33 +94,67 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				utils.MuFS.Lock()
 				utils.FenetreSended[key] = ReplyCh
 				utils.MuFS.Unlock()
-
 				fmt.Println("retransmission ")
 				continue
 			}
 
 		}
 
+		// Teste si on a bien l'entete
+		if len(buffer) < 7 {
+			log.Println("even have the size of head ( 7 octet)  ignore")
+			return nil, -1
+		}
+
 		idReply := binary.BigEndian.Uint32(buffer[0:4])
 		idRq := binary.BigEndian.Uint32(request[0:4])
 		typemsg := buffer[4]
 		length := binary.BigEndian.Uint16(buffer[5:7])
+
 		switch typemsg {
 		// if HelloReply
-		case utils.HelloReply, utils.RootReply, utils.NatTraversalRequest2,
-			utils.NoDataReply:
-			log.Println("==>> Reception d'un HelloReply / RootReply / NatTraversalRequest2 / NoDataReply")
-			log.Println(" SendRequest : typemsg", typemsg)
+		case utils.HelloReply:
+			fmt.Println("==>> Reception d'un HelloReply")
+			// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
+			if len(buffer) != (7+int(length)+64) || length <= 4 {
+				return nil, -1
+			}
+			signature := buffer[7+length:]
+			// Si la signature différent ignorée le message
+			if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+				if utils.DebugGlobal {
+					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+				}
+			}
+			return buffer, len(buffer)
+
+		case utils.RootReply:
+			fmt.Println("==>> Reception d'un RootReply ")
+			// il faut qu'il nous retourne une string de 32 byte
+			if len(buffer) != (7+int(length)+64) || length != 32 {
+				return nil, -1
+			}
+			signature := buffer[7+length:]
+			// Si la signature différent ignorée le message
+			if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+				if utils.DebugGlobal {
+					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+				}
+
+			}
+			return buffer, len(buffer)
+
+		case utils.NoDataReply:
+			fmt.Println("==>> NoDataReply")
 
 			if utils.DebugGlobal {
-				fmt.Println("==>> Reception d'un HelloReply / RootReply / NatTraversalRequest2 / NoDataReply")
 				fmt.Println(" SendRequest : id recu", idReply)
 				fmt.Println(" SendRequest : id envoyé", idRq)
 				fmt.Println(" SendRequest : len msg", length)
+				fmt.Println(" SendRequest : typemsg", typemsg)
 			}
 
 			if len(buffer) != (7 + int(length) + 64) {
-				SendErrorReply(conn, destAddr, idReply, "length not correct")
 				return nil, -1
 			}
 
@@ -135,7 +164,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				if utils.DebugGlobal {
 					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
 				}
-				SendErrorReply(conn, destAddr, idReply, "bad Signature")
 			}
 
 			return buffer, len(buffer)
@@ -147,7 +175,15 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 		case utils.DataReply:
 			log.Println("==>> Reception d'un DataReply")
-			log.Println("len(buffer)", len(buffer), "length donné ", length)
+			if utils.DebugGlobal {
+				log.Println("len(buffer)", len(buffer), "length donné ", length)
+
+			}
+
+			if len(buffer) < (7 + 32) {
+				log.Println("il y a pas de hash")
+				return nil, -1
+			}
 
 			data := buffer[7+32 : 7+length]
 
@@ -163,12 +199,29 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 			if !bytes.Equal(hashdata[:], buffer[7:7+32]) {
 				log.Println("hash(DATA) != hashReply")
-				SendErrorReply(conn, destAddr, idReply, "hash(DATA) != hash")
 				return nil, -1
 			}
 
 			if utils.DebugGlobal {
 				log.Println("h(data)==hashReply")
+			}
+
+			typeData := data[0]
+			value := data[1:]
+
+			// si dataRely est de type Directorory faut que len(Value) est un multiple de 64
+			switch typeData {
+			case utils.DIRECTORY:
+				if len(value)%64 != 0 {
+					log.Println("C'est un dir mais le length n'est pas un multiple de 64")
+					return nil, -1
+				}
+			// si c'est un big ou bigDirectory -> faut que len(Value) est un multiple de 32
+			case utils.BIG, utils.BIGDIRECTORY:
+				if len(value)%32 != 0 {
+					log.Println("C'est un big/bigdirectory mais le length n'est pas un multiple de 32")
+					return nil, -1
+				}
 			}
 			return buffer, len(buffer)
 
@@ -338,6 +391,12 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		fmt.Println("Reception d'un message de :", senderAddr.String())
 		fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
 	}
+	if len(data) < 7 {
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
+		log.Println("even have the size of head ( 7 octet)  ignore")
+		return -1
+	}
+
 	typemsg := data[4]
 	id := binary.BigEndian.Uint32(data[0:4])
 
@@ -380,7 +439,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		if !okConnect {
 			return 5
 		} else {
-			SendNatTraversalReply(conn, id, data)
+			SendNatTraversalReply(conn, id, data, senderAddr)
 			return 5
 		}
 	case utils.SecretRequest:
@@ -428,6 +487,13 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 	if utils.DebugGlobal {
 		log.Println("HandleRequest : helloRequest len(msg) = ", len(data))
 	}
+
+	// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
+	if len(data) != (7+int(length)+64) || length <= 4 {
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
+		return -1
+	}
+
 	sendername := data[7+4 : 7+length]
 
 	key := GetCryptographickeys(string(sendername))
@@ -443,6 +509,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 	// verify signature
 	if !utils.VerifySignature(data[7+length:], peerPublicKey, data[:7+length]) {
 		log.Println("(HandleRequest) HelloRequest : Signature not match")
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "signature not match")
 		return -1
 	}
 
@@ -487,7 +554,9 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 	}
 
 	hash := utils.GetHashOfNode(*utils.Root)
-	fmt.Printf("hash to reply", hash)
+	if utils.DebugGlobal {
+		fmt.Println("hash to reply", hash)
+	}
 	rootReply := utils.GetRoot(id, true, hash)
 
 	if utils.DebugGlobal {
@@ -517,6 +586,12 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		return -1
 	}
 
+	length := binary.BigEndian.Uint16(data[5:7])
+	if length != 32 {
+		SendErrorReply(conn, senderAddr, id, "bad length")
+		return -1
+	}
+
 	if utils.DebugGlobal {
 		fmt.Println("Hash demandé : ", data[7:39])
 
@@ -538,7 +613,10 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		}
 
 		if len(DatumReply) > 40 {
-			fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
+			if utils.DebugGlobal {
+				fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
+
+			}
 
 		}
 	}
@@ -615,32 +693,74 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 	SendPingReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]))
 
 	// envoye de la requete à B
-	len := binary.BigEndian.Uint16(data[5:7])
-	peerAddrIP := data[7 : 7+(len-2)]
-	peerAddrIPStr := fmt.Sprintf("%d.%d.%d.%d", peerAddrIP[0], peerAddrIP[1], peerAddrIP[2], peerAddrIP[3])
-	peerAddrPort := data[7+(len-2):]
-	peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
+	length := binary.BigEndian.Uint16(data[5:7])
 
-	peerAddr := fmt.Sprintf("%s:%s", peerAddrIPStr, peerAddrPortStr)
-	peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
-
-	getRequest := func() []byte {
-
-		id := utils.GenereNewID()
-		natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To4() != nil), peerAddrIPStr, uint16(peerAddrUDP.Port))
-		return natTraversal
+	if len(data) != 7+int(length)+64 || (length != 8 && length != 18) {
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
+		return nil
 	}
-	okreply := func(codeReply uint8) bool {
-		return codeReply == 128
-	}
-	OkSend <- true
-	res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, getRequest)
 
-	<-OkSend
-	return res
+	// ipv4
+	if length == 8 {
+
+		peerAddrIP := data[7 : 7+(length-2)]
+		ipv4 := net.IP(peerAddrIP)
+		peerAddrPort := data[7+(length-2):]
+		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
+
+		peerAddr := fmt.Sprintf("%s:%s", ipv4.String(), peerAddrPortStr)
+		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
+
+		getRequest := func() []byte {
+
+			id := utils.GenereNewID()
+			natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To4() != nil), ipv4.String(), uint16(peerAddrUDP.Port))
+			return natTraversal
+		}
+
+		okreply := func(codeReply uint8) bool {
+			return codeReply == 128
+		}
+
+		OkSend <- true
+		res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, getRequest)
+
+		<-OkSend
+		return res
+
+	} else if length == 18 {
+
+		peerAddrIP := data[7 : 7+(length-2)]
+		ipv6 := net.IP(peerAddrIP)
+		peerAddrPort := data[7+(length-2) : 7+length]
+		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
+		peerAddr := fmt.Sprintf("[%s]:%s", ipv6.String(), peerAddrPortStr)
+		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
+
+		getRequest := func() []byte {
+
+			id := utils.GenereNewID()
+			natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To16() != nil), ipv6.String(), uint16(peerAddrUDP.Port))
+			return natTraversal
+		}
+
+		okreply := func(codeReply uint8) bool {
+			return codeReply == 128
+		}
+
+		OkSend <- true
+		res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, getRequest)
+
+		<-OkSend
+		return res
+
+	} else {
+		return nil
+	}
+
 }
 
-func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte) {
+func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr net.Addr) {
 	if utils.DebugGlobal {
 		fmt.Println("*** SendNatTraversalReply ***")
 		fmt.Println("id : ", binary.BigEndian.Uint32(data[0:4]))
@@ -648,22 +768,37 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte) {
 		fmt.Println("len : ", binary.BigEndian.Uint16(data[5:7]))
 	}
 
-	// On recupere l'adresse de notre destinataire
-	len := binary.BigEndian.Uint16(data[5:7])
-	peerAddrIP := data[7 : 7+(len-2)]
-	peerAddrIPStr := fmt.Sprintf("%d.%d.%d.%d", peerAddrIP[0], peerAddrIP[1], peerAddrIP[2], peerAddrIP[3])
-	peerAddrPort := data[7+(len-2):]
-	peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
+	length := binary.BigEndian.Uint16(data[5:7])
 
-	if utils.DebugGlobal {
-		fmt.Println("peerAddrIPStr : ", peerAddrIPStr)
-		fmt.Println("peerAddrPortStr : ", peerAddrPortStr)
+	if len(data) != 7+int(length)+64 || (length != 8 && length != 18) {
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
+
+	}
+	// ipv4
+	if length == 8 {
+
+		peerAddrIP := data[7 : 7+(length-2)]
+		ipv4 := net.IP(peerAddrIP)
+		peerAddrPort := data[7+(length-2):]
+		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
+
+		peerAddr := fmt.Sprintf("%s:%s", ipv4.String(), peerAddrPortStr)
+
+		SendPingReply(conn, senderAddr, id)
+		SendPingRequest(conn, peerAddr)
+
+	} else if length == 18 {
+
+		peerAddrIP := data[7 : 7+(length-2)]
+		ipv6 := net.IP(peerAddrIP)
+		peerAddrPort := data[7+(length-2) : 7+length]
+		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
+		peerAddr := fmt.Sprintf("[%s]:%s", ipv6.String(), peerAddrPortStr)
+		SendPingReply(conn, senderAddr, id)
+		SendPingRequest(conn, peerAddr)
+
 	}
 
-	peerAddr := fmt.Sprintf("%s:%s", peerAddrIPStr, peerAddrPortStr)
-
-	SendPingReply(conn, utils.AddrServeur, id)
-	SendPingRequest(conn, peerAddr)
 }
 
 func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uint32, privateKey *ecdsa.PrivateKey) int {
