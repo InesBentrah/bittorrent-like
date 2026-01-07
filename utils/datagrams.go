@@ -143,7 +143,7 @@ func GetError(id uint32, messageError string) []byte {
 
 }
 
-func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
+func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
 	PublicKeyCryptoBytes := PublicKeyCrypto.Bytes()
 	l := len(PublicKeyCryptoBytes)
 	msg := make([]byte, 4+1+l)
@@ -158,7 +158,7 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
 	binary.BigEndian.PutUint16(msg[5:7], uint16(l))
 	copy(msg[7:], PublicKeyCryptoBytes)
 
-	return msg
+	return SignMessage(msg, privateKey)
 }
 
 func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {

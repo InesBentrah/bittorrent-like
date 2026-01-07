@@ -156,7 +156,11 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return nil, -1
 
 		case utils.SecretReply:
-			fmt.Println("==>> Reception d'un SecretRequest")
+			fmt.Println("==>> Reception d'un SecretReply")
+
+			if !utils.VerifySignature(buffer[7+length:], destPublicKey, buffer[:7+length]) {
+				return nil, -1
+			}
 
 			return buffer, len(buffer)
 
@@ -289,13 +293,14 @@ func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *e
 	return data
 }
 
-func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
+func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
 	if utils.DebugGlobal {
 		fmt.Println("*** SendSecretRequest ***")
 	}
 
 	id := utils.GenereNewID()
-	secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto)
+	secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto, privateKey)
+
 	dstAddrUDP, _ := net.ResolveUDPAddr("udp", senderAddr.String())
 
 	okreply := func(codeReply uint8) bool {
@@ -317,6 +322,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	}
 	typemsg := data[4]
 	id := binary.BigEndian.Uint32(data[0:4])
+	length := binary.BigEndian.Uint32(data[5:7])
 
 	peer, okConnect := utils.GetPeer(senderAddr.String())
 	if okConnect {
@@ -363,6 +369,10 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		if !okConnect {
 			return 6
 		} else {
+
+			if !utils.VerifySignature(data[7+length:], utils.PeersConnected[senderAddr.String()].Key, data[:7+length]) {
+				return -1
+			}
 			return SendSecretReply(conn, senderAddr, data, id, privateKey)
 		}
 	case utils.ChatRequest:
@@ -638,7 +648,7 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	peer.CryptoKey = keyReconstructed
 	utils.PeersConnected[senderAddr.String()] = peer
 
-	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)
+	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto, privateKey)
 
 	n, err := conn.WriteTo(secretReply, senderAddr)
 	if err != nil {

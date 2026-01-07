@@ -628,7 +628,10 @@ func main() {
 		// tmp1(conn, scan, &peer)
 
 		addr, _ := net.ResolveUDPAddr("udp", peer.Adresse)
-		src.SendSecretRequest(conn, addr)
+		if src.SendSecretRequest(conn, addr, privateKey) == -1 {
+			fmt.Println("Grosse erreur....")
+			return
+		}
 		src.SendChatMsg(conn, peer.Adresse, "youhouuuu", privateKey)
 	}
 
