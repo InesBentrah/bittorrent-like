@@ -89,14 +89,15 @@ func GuiTerminal() {
 		}
 
 	}()
-	listPeer := src.GetPeersList()
-	time.Sleep(1 * time.Second)
-	fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
+
 	var peer utils.Peer
 
 	// start to connect
 
 	for {
+		listPeer := src.GetPeersList()
+		time.Sleep(1 * time.Second)
+		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
 		fmt.Println("List of peers : ")
 		for i, item := range listPeer {
 			fmt.Println(i, ":", item)
