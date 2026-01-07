@@ -77,7 +77,9 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, k
 		if node.Type == CHUNK && key != nil {
 			copy(msg[40:], Encryption(node.Content, key))
 		} else {
-			fmt.Println("node content :", node.Content)
+			if DebugGlobal {
+				fmt.Println("node content :", node.Content)
+			}
 			copy(msg[40:], node.Content)
 		}
 

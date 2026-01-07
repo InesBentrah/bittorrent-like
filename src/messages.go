@@ -14,6 +14,7 @@ import (
 )
 
 var OkSend chan bool = make(chan bool, utils.FenetreSize)
+var fisrtHandshake bool = false
 
 func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, getrequest func() []byte) ([]byte, int) {
 	if utils.DebugGlobal {
@@ -386,11 +387,10 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 
 // Function returns -1 if error else the code of typeRequest
 func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
-		fmt.Println("*** HandleRequest ***")
-		fmt.Println("Reception d'un message de :", senderAddr.String())
-		fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
-	}
+	fmt.Println("*** HandleRequest ***")
+	fmt.Println("Reception d'un message de :", senderAddr.String())
+	fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
+
 	if len(data) < 7 {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
 		log.Println("even have the size of head ( 7 octet)  ignore")
@@ -490,6 +490,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 
 	// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
 	if len(data) != (7+int(length)+64) || length <= 4 {
+		log.Println("data ", len(data), "length ", length)
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
 		return -1
 	}
@@ -520,7 +521,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 		return -1
 	}
 
-	if string(sendername) == utils.ServerName {
+	if string(sendername) == utils.ServerName && fisrtHandshake {
 		utils.OkHelloRequestServer <- true
 
 	}
@@ -770,12 +771,12 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr
 
 	length := binary.BigEndian.Uint16(data[5:7])
 
-	if len(data) != 7+int(length)+64 || (length != 8 && length != 18) {
+	if len(data) != 7+int(length)+64 || (length != 6 && length != 18) {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
 
 	}
 	// ipv4
-	if length == 8 {
+	if length == 6 {
 
 		peerAddrIP := data[7 : 7+(length-2)]
 		ipv4 := net.IP(peerAddrIP)
@@ -783,6 +784,7 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr
 		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
 
 		peerAddr := fmt.Sprintf("%s:%s", ipv4.String(), peerAddrPortStr)
+		fmt.Println(peerAddr)
 
 		SendPingReply(conn, senderAddr, id)
 		SendPingRequest(conn, peerAddr)
@@ -866,6 +868,8 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 			if utils.DebugGlobal {
 				log.Println("failed : keepalive")
 			}
+			peer, _ := utils.GetPeer(destAddr)
+			HandShake(peer.Name, conn)
 
 		}
 
@@ -934,8 +938,9 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 		}
 	}
-	if peerName == utils.ServerName {
+	if peerName == utils.ServerName && fisrtHandshake {
 		<-utils.OkHelloRequestServer
+		fisrtHandshake = false
 	}
 
 	peer, ok := utils.GetPeer(peerAddr)

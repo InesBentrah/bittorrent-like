@@ -19,7 +19,7 @@ func GetContentFile(file *os.File, index int64) []byte {
 
 	size, err := file.ReadAt(data, index)
 	if err != nil && err != io.EOF {
-		fmt.Println("Error while reading the file %s : ", file.Name(), err)
+		fmt.Printf("Error while reading the file %s : %s", file.Name(), err)
 		return nil
 	}
 
