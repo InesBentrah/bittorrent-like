@@ -322,7 +322,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	}
 	typemsg := data[4]
 	id := binary.BigEndian.Uint32(data[0:4])
-	length := binary.BigEndian.Uint32(data[5:7])
+	length := binary.BigEndian.Uint16(data[5:7])
 
 	peer, okConnect := utils.GetPeer(senderAddr.String())
 	if okConnect {
@@ -369,8 +369,9 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		if !okConnect {
 			return 6
 		} else {
+			key := GetCryptographickeys(peer.Name)
 
-			if !utils.VerifySignature(data[7+length:], utils.PeersConnected[senderAddr.String()].Key, data[:7+length]) {
+			if !utils.VerifySignature(data[7+length:], utils.ParsePublicKey(key), data[:7+length]) {
 				return -1
 			}
 			return SendSecretReply(conn, senderAddr, data, id, privateKey)
