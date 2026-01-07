@@ -97,6 +97,9 @@ func SetUpCrypto() ConfidentialityKeys {
 }
 
 func GetSecretKey(peerPublicKey *ecdh.PublicKey) []byte {
+	if peerPublicKey == nil {
+		fmt.Print("euhh... bah non en fait")
+	}
 	secret, _ := CryptoKeys.PrivateKeyCrypto.ECDH(peerPublicKey)
 	return secret
 }

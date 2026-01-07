@@ -644,10 +644,14 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	}
 
 	len := binary.BigEndian.Uint16(data[5:7])
-	keyReconstructed, _ := ecdh.P256().NewPublicKey(data[7 : 7+len])
+	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+len])
+	if err != nil {
+		fmt.Println("erreur lors de la recuperation de la cle dans le request !!!")
+		return -1
+	}
 	peer := utils.PeersConnected[senderAddr.String()]
 	peer.CryptoKey = keyReconstructed
-	utils.PeersConnected[senderAddr.String()] = peer
+	utils.AddPeerConnected(peer)
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto, privateKey)
 
@@ -675,6 +679,12 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 	peer := utils.FindPeer(destAddr)
 	buf := make([]byte, len(message))
 	copy(buf, message)
+
+	if peer.CryptoKey == nil {
+		fmt.Println("CryptoKey nul...Impossible de continuer")
+		return nil
+	}
+
 	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), buf, peer.CryptoKey, privateKey)
 
 	if rq == nil {
