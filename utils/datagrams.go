@@ -146,6 +146,10 @@ func GetError(id uint32, messageError string) []byte {
 func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
 	PublicKeyCryptoBytes := PublicKeyCrypto.Bytes()
 	l := len(PublicKeyCryptoBytes)
+	if l != 64 {
+		fmt.Println("ya un gros soucis avec la cle public là...")
+		return nil
+	}
 	msg := make([]byte, 4+1+2+l)
 
 	binary.BigEndian.PutUint32(msg[0:4], id)

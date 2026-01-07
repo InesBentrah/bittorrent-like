@@ -457,7 +457,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 			Intermediary: true,
 			ExpireTime:   time.Now().Add(5 * time.Minute),
 		}
-	utils.AddPeerConnected(newPeer)
+	utils.AddPeerConnected(&newPeer)
 
 	return 1
 }
@@ -649,7 +649,7 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 		fmt.Println("erreur lors de la recuperation de la cle dans le request !!!")
 		return -1
 	}
-	peer := utils.PeersConnected[senderAddr.String()]
+	peer := utils.FindPeer(senderAddr.String())
 	peer.CryptoKey = keyReconstructed
 	utils.AddPeerConnected(peer)
 

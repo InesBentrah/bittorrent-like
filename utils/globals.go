@@ -101,7 +101,7 @@ var Username string
 var Root *Node
 
 var MuPeerC sync.Mutex
-var PeersConnected map[string]Peer = make(map[string]Peer)
+var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
 var OkHelloRequestServer chan bool = make(chan bool)

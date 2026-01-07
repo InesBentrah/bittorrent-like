@@ -144,7 +144,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			Adresse:    peerAddr,
 			ExpireTime: time.Now().Add(5 * time.Minute),
 		}
-		utils.AddPeerConnected(newPeer)
+		utils.AddPeerConnected(&newPeer)
 		go src.KeepAlive(conn, peerAddr)
 	} else {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
@@ -476,7 +476,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 
 	addr, ok := utils.GetPeerAddr(peername)
 	peer, _ := utils.GetPeer(addr)
-	CurrPeerConnected = &peer
+	CurrPeerConnected = peer
 	CurrList = make(map[string][]byte)
 	log.Println("before Send Root")
 	root, n := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
@@ -591,7 +591,7 @@ func main() {
 		listPeer := src.GetPeersList()
 		time.Sleep(1 * time.Second)
 		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
-		var peer utils.Peer
+		var peer *utils.Peer
 
 		// start to connect
 
