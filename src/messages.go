@@ -155,13 +155,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 			return nil, -1
 
-		case utils.SecretRequest:
+		case utils.SecretReply:
 			fmt.Println("==>> Reception d'un SecretRequest")
 
-			return buffer, len(buffer)
-
-		case utils.ChatRequest:
-			fmt.Println("==>> Reception d'un ChatRequest")
 			return buffer, len(buffer)
 
 		default:
