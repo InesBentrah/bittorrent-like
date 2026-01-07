@@ -928,12 +928,15 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			return false, ""
 		} else {
 
-			if peerName != utils.ServerName {
-				NATTraversal(conn, item, utils.PrivateKey)
-			}
 			if SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey) != nil {
 				peerAddr = item
 				break
+			} else {
+				NATTraversal(conn, item, utils.PrivateKey)
+				if SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey) != nil {
+					peerAddr = item
+					break
+				}
 			}
 
 		}
