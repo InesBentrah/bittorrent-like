@@ -167,21 +167,22 @@ func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, privateKey
 		log.Panic("msg too long need : len(msg)<=", sizemsg)
 	}
 
-	chatmsgB := []byte(chatmsg)
-	chatmsgB[sizemsg-1] = 0
+	if len(chatmsg) <= sizemsg {
+		msgTosend := append([]byte(Username+" : "), chatmsg...)
 
-	msgTosend := append([]byte(Username+" : "), chatmsg...)
+		length := uint16(len(msgTosend))
+		msg := make([]byte, 7+length)
+		binary.BigEndian.PutUint32(msg[0:4], id)
 
-	length := uint16(len(msgTosend))
-	msg := make([]byte, 7+length)
-	binary.BigEndian.PutUint32(msg[0:4], id)
+		msg[4] = uint8(ChatRequest)
 
-	msg[4] = uint8(ChatRequest)
+		binary.BigEndian.PutUint16(msg[5:7], length)
+		copy(msg[7:], Encryption(msgTosend, cryptoKey))
 
-	binary.BigEndian.PutUint16(msg[5:7], length)
-	copy(msg[7:], Encryption(msgTosend, cryptoKey))
+		return SignMessage(msg, privateKey)
+	}
 
-	return SignMessage(msg, privateKey)
+	return nil
 
 }
 

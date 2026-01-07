@@ -155,6 +155,15 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 			return nil, -1
 
+		case utils.SecretRequest:
+			fmt.Println("==>> Reception d'un SecretRequest")
+
+			return buffer, len(buffer)
+
+		case utils.ChatRequest:
+			fmt.Println("==>> Reception d'un ChatRequest")
+			return buffer, len(buffer)
+
 		default:
 			log.Println("==>> Reception d'un TypeMsg unknown")
 			SendErrorReply(conn, destAddr, idReply, "TypeMsg unknown")
@@ -657,8 +666,14 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 
 	id := utils.GenereNewID()
 	peer := utils.FindPeer(destAddr)
-	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, privateKey)
+	buf := make([]byte, len(message))
+	copy(buf, message)
+	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), buf, peer.CryptoKey, privateKey)
 
+	if rq == nil {
+		fmt.Println("Taille du message superieur a la taille autorisée")
+		return nil
+	}
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}

@@ -115,6 +115,6 @@ var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
 const TestTree = false
 const ThreadDebug = false
-const DebugGlobal = false
+const DebugGlobal = true
 
 const InteractionTerminal = true

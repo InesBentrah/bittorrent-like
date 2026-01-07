@@ -625,7 +625,11 @@ func main() {
 			os.Mkdir("Downloads", 0755)
 		}
 
-		tmp1(conn, scan, &peer)
+		// tmp1(conn, scan, &peer)
+
+		addr, _ := net.ResolveUDPAddr("udp", peer.Adresse)
+		src.SendSecretRequest(conn, addr)
+		src.SendChatMsg(conn, peer.Adresse, "youhouuuu", privateKey)
 	}
 
 }
