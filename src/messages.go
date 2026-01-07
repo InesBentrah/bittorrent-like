@@ -20,7 +20,12 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		fmt.Println("*** SendRequest ***")
 
 		fmt.Println("Envoie d'un message de :", destAddr.String())
-		fmt.Println("Qui est :", utils.PeersConnected[destAddr.String()].Name)
+		peer := utils.FindPeer(destAddr.String())
+		if peer != nil {
+			fmt.Println("Qui est :", peer.Name)
+		} else {
+			fmt.Println("Qui est unknow")
+		}
 	}
 	var buffer []byte
 	RTT := utils.RTTi
@@ -318,7 +323,13 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	if utils.DebugGlobal {
 		fmt.Println("*** HandleRequest ***")
 		fmt.Println("Reception d'un message de :", senderAddr.String())
-		fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
+
+		peer := utils.FindPeer(senderAddr.String())
+		if peer != nil {
+			fmt.Println("Qui est :", peer.Name)
+		} else {
+			fmt.Println("Qui est unknow")
+		}
 	}
 	typemsg := data[4]
 	id := binary.BigEndian.Uint32(data[0:4])

@@ -145,8 +145,9 @@ func GetError(id uint32, messageError string) []byte {
 
 func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
 	PublicKeyCryptoBytes := PublicKeyCrypto.Bytes()
+	fmt.Println("PublicKeyCryptoBytes : ", PublicKeyCryptoBytes)
 	l := len(PublicKeyCryptoBytes)
-	if l != 64 {
+	if l != 65 {
 		fmt.Println("ya un gros soucis avec la cle public là...")
 		return nil
 	}
