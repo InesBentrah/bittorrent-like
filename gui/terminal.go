@@ -80,11 +80,16 @@ func GuiTerminal() {
 			time.Sleep(timeSleep)
 			utils.CleanPeerConnected()
 			minTime = time.Now().Add(5 * time.Minute)
+			utils.MuPeerC.Lock()
 			for _, peer := range utils.PeersConnected {
 				if peer.ExpireTime.Before(minTime) {
+					if utils.DebugGlobal {
+						fmt.Println("dans le clean connected", peer.Name, ":", peer.ExpireTime)
+					}
 					minTime = peer.ExpireTime
 				}
 			}
+			utils.MuPeerC.Unlock()
 			timeSleep = time.Until(minTime)
 		}
 
@@ -93,6 +98,11 @@ func GuiTerminal() {
 	var peer utils.Peer
 
 	// start to connect
+
+	_, err = os.Stat("Downloads")
+	if err != nil {
+		os.Mkdir("Downloads", 0755)
+	}
 
 	for {
 		listPeer := src.GetPeersList()
@@ -111,23 +121,17 @@ func GuiTerminal() {
 			ok, addr := src.HandShake(peername, utils.ConnCommu)
 			if !ok {
 				fmt.Println("cant reach choose another ")
+				continue
 			} else {
 				peer, _ = utils.GetPeer(addr)
-				break
 			}
 		} else {
 			peer, _ = utils.GetPeer(addr)
-			break
 		}
 
-	}
+		tmp1(conn, scan, &peer)
 
-	_, err = os.Stat("Downloads")
-	if err != nil {
-		os.Mkdir("Downloads", 0755)
 	}
-
-	tmp1(conn, scan, &peer)
 
 }
 
@@ -217,7 +221,7 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 	}
 }
 
-func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
+func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 	if utils.DebugGlobal {
 		fmt.Println("==>> Recherche de la clé public du serveur")
 		// Demande du root du serveur
@@ -226,7 +230,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	tmp, _ := src.SendRootRequest(conn, peer.Adresse, peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
-		return
+		return -1
 	}
 
 	roohash := tmp[7 : 7+32]
@@ -236,7 +240,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	tmp, _ = src.SendDatumRequest(conn, peer.Adresse, roohash, peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
-		return
+		return -1
 	}
 
 	typeNode := tmp[39]
@@ -265,6 +269,10 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 		hash, ok := entries[entryname]
 		if utils.DebugGlobal {
 			fmt.Println("file enter :", entryname)
+		}
+		if entryname == "q" {
+			fmt.Println("deconnection with", peer.Name)
+			return 0
 		}
 		if !ok {
 			if entryname == ".." {

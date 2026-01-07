@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
+
 	"time"
 )
 
@@ -30,12 +32,13 @@ func FindNamePeer(con net.Conn, peers map[string]Peer) string {
 }
 
 func FindPeer(peerAddr string) *Peer {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	for _, peer := range PeersConnected {
 		if peer.Adresse == peerAddr {
 			return &peer
 		}
 	}
-
 	return nil
 }
 
@@ -76,6 +79,10 @@ func CleanPeerConnected() {
 	listToclean := []Peer{}
 	for _, item := range PeersConnected {
 		if item.ExpireTime.Before(time.Now()) {
+			if DebugGlobal {
+				fmt.Println("dans le clean connected", item.Name, ":", item.ExpireTime)
+			}
+
 			listToclean = append(listToclean, item)
 		}
 	}
@@ -83,6 +90,7 @@ func CleanPeerConnected() {
 	for _, item := range listToclean {
 		adr := item.Adresse
 		name := item.Name
+		log.Println(name, "is delete from connected liste")
 		delete(PeersConnected, adr)
 		delete(NameAddrConnect, name)
 	}

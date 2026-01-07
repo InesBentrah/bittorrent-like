@@ -21,7 +21,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		fmt.Println("*** SendRequest ***")
 
 		fmt.Println("Envoie d'un message de :", destAddr.String())
-		fmt.Println("Qui est :", utils.PeersConnected[destAddr.String()].Name)
+		//fmt.Println("Qui est :", utils.PeersConnected[destAddr.String()].Name)
 	}
 	var buffer []byte
 	RTT := utils.RTTi
@@ -30,6 +30,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 	if ok {
 		value.ExpireTime = time.Now().Add(5 * time.Minute)
+		utils.AddPeerConnected(value)
 	}
 	request := getrequest()
 
@@ -387,9 +388,11 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 
 // Function returns -1 if error else the code of typeRequest
 func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) int {
-	fmt.Println("*** HandleRequest ***")
-	fmt.Println("Reception d'un message de :", senderAddr.String())
-	fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
+	if utils.DebugGlobal {
+		fmt.Println("*** HandleRequest ***")
+		fmt.Println("Reception d'un message de :", senderAddr.String())
+		//fmt.Println("Qui est :", utils.PeersConnected[senderAddr.String()].Name)
+	}
 
 	if len(data) < 7 {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
@@ -403,6 +406,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	peer, okConnect := utils.GetPeer(senderAddr.String())
 	if okConnect {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
+		utils.AddPeerConnected(peer)
 	}
 
 	switch typemsg {
@@ -810,8 +814,10 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 
 	len := binary.BigEndian.Uint16(data[5:7])
 	keyReconstructed, _ := ecdh.P256().NewPublicKey(data[7 : 7+len])
+	// faut proteger avec mutex
 	peer := utils.PeersConnected[senderAddr.String()]
 	peer.CryptoKey = keyReconstructed
+	// idem faut proteger avec mutex
 	utils.PeersConnected[senderAddr.String()] = peer
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)
@@ -947,6 +953,9 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	}
 
 	peer, ok := utils.GetPeer(peerAddr)
+	//fmt.Println(peerName)
+	//fmt.Println(ok)
+
 	if !ok {
 		newPeer := utils.Peer{
 			Name:       peerName,
@@ -956,11 +965,14 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		}
 		utils.AddPeerConnected(newPeer)
 		go KeepAlive(conn, peerAddr)
-		if utils.DebugGlobal {
-			fmt.Println("lancer KeepAlive")
-		}
+
+		peer, ok = utils.GetPeer(peerAddr)
+
+		fmt.Println("lancer KeepAlive")
+
 	} else {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
+		utils.AddPeerConnected(peer)
 	}
 
 	return true, peerAddr
@@ -1019,8 +1031,7 @@ func ThreadHandlerRquest(conn *net.UDPConn) {
 			fmt.Println("ThreadHandlerRequest", len(data.Data))
 		}
 		go func(rq utils.Datagramme) {
-			HandleRequest(conn, data.SenderAddr, data.Data, utils.PrivateKey)
-
+			HandleRequest(conn, rq.SenderAddr, rq.Data, utils.PrivateKey)
 		}(data)
 	}
 
