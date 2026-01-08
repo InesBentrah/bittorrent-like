@@ -19,6 +19,8 @@ func GenereNewID() []byte {
 }
 
 func FindNamePeer(con net.Conn, peers map[string]Peer) string {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	addrSender := con.RemoteAddr().String()
 	for _, peer := range peers {
 		if peer.Adresse == addrSender {
@@ -30,6 +32,8 @@ func FindNamePeer(con net.Conn, peers map[string]Peer) string {
 }
 
 func FindPeer(peerAddr string) *Peer {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	for _, peer := range PeersConnected {
 		if peer.Adresse == peerAddr {
 			return peer

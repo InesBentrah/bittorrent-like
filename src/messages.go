@@ -303,6 +303,7 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr, privateKey *ecdsa
 		fmt.Println("*** SendSecretRequest ***")
 	}
 
+	fmt.Println("My cryptoKey : ", utils.CryptoKeys.PublicKeyCrypto)
 	id := utils.GenereNewID()
 	secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto, privateKey)
 
@@ -313,17 +314,27 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr, privateKey *ecdsa
 	}
 	OkSend <- true
 
-	data, n := SendRequest(conn, dstAddrUDP, utils.FindPeer(senderAddr.String()).Key, okreply, secret)
+	peer := utils.FindPeer(senderAddr.String())
+	if peer == nil {
+		fmt.Println("Peer n'existe pas...")
+	}
 
-	fmt.Println("keyBytes : ", data[7:n-64])
-	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : n-64])
+	fmt.Println("key : ", peer.Key)
+
+	data, n := SendRequest(conn, dstAddrUDP, peer.Key, okreply, secret)
+
+	l := binary.BigEndian.Uint16(data[5:7])
+	fmt.Println("keyBytes : ", data[7:7+l])
+	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+l])
 	if err != nil {
 		fmt.Println("erreur lors de la recuperation de la cle dans le request !!!")
 		return -1
 	}
-	peer := utils.FindPeer(senderAddr.String())
+
 	peer.CryptoKey = keyReconstructed
 	utils.AddPeerConnected(peer)
+
+	fmt.Println("keyReconstructed : ", keyReconstructed)
 
 	<-OkSend
 	return n
@@ -665,14 +676,27 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 		fmt.Println("*** SendSecretReply ***")
 	}
 
+	fmt.Println("My cryptoKey : ", utils.CryptoKeys.PublicKeyCrypto)
+
+	fmt.Println("taille de la data : ", len(data))
+
 	len := binary.BigEndian.Uint16(data[5:7])
-	fmt.Println("keyBytes : ", data[7:len-64])
-	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : len-64])
+	fmt.Println("size key : ", len)
+	fmt.Println("keyBytes : ", data[7:7+len])
+
+	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+len])
 	if err != nil {
 		fmt.Println("erreur lors de la recuperation de la cle dans le request !!!")
 		return -1
 	}
+
+	fmt.Println("keyReconstructed : ", keyReconstructed)
+
 	peer := utils.FindPeer(senderAddr.String())
+	if peer == nil {
+		fmt.Println("Peer n'existe pas...")
+	}
+
 	peer.CryptoKey = keyReconstructed
 	utils.AddPeerConnected(peer)
 
@@ -680,6 +704,7 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 
 	peer2 := utils.FindPeer(senderAddr.String())
 	fmt.Println("Peer CryptoKey : ", peer2.CryptoKey)
+
 	n, err := conn.WriteTo(secretReply, senderAddr)
 	if err != nil {
 		fmt.Println("Error while trying to send secret reply : ", err)
@@ -694,6 +719,7 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 		log.Println("*** SEND ChatMsg ***")
 	}
 
+	// *** AJOUTER AUSSI LES MESSAGES QUE L'ON ENVOIE DANS LE CHAT ***
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
 		log.Println("netResolveUDPAddr", err)
