@@ -13,8 +13,6 @@ import (
 	"math/big"
 )
 
-var nonce []byte
-
 /* *** *** *** *** *** *** *** *** Cryptographie *** *** *** *** *** *** *** *** */
 func GeneratePrivateKey() *ecdsa.PrivateKey {
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -117,13 +115,13 @@ func Encryption(data []byte, key *ecdh.PublicKey) []byte {
 		return nil
 	}
 
-	nonce = make([]byte, aescgm.NonceSize())
+	nonce := make([]byte, aescgm.NonceSize())
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		fmt.Println("Error while generating the nonce : ", err)
 		return nil
 	}
 
-	return aescgm.Seal(nil, nonce, data, nil)
+	return append(nonce, aescgm.Seal(nil, nonce, data, nil)...)
 }
 
 func Decryption(encrypted []byte, key *ecdh.PublicKey) []byte {
@@ -139,11 +137,20 @@ func Decryption(encrypted []byte, key *ecdh.PublicKey) []byte {
 		return nil
 	}
 
-	data, err := aescgm.Open(nil, nonce, encrypted, nil)
+	lenNonce := aescgm.NonceSize()
+	if len(encrypted) < lenNonce {
+		fmt.Println("Error while decrypting the message : the message is too short")
+		return nil
+	}
+
+	nonce := encrypted[:lenNonce]
+	data := encrypted[lenNonce:]
+
+	dataDecrypted, err := aescgm.Open(nil, nonce, data, nil)
 	if err != nil {
 		fmt.Println("Error while decrypting the message : the message is too short")
 		return nil
 	}
 
-	return data
+	return dataDecrypted
 }

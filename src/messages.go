@@ -736,7 +736,7 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 		return nil
 	}
 
-	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), buf, peer.CryptoKey, privateKey)
+	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), buf, peer.CryptoKey, privateKey, peer.CryptoKey)
 
 	if rq == nil {
 		fmt.Println("Taille du message superieur a la taille autorisée")

@@ -625,14 +625,14 @@ func main() {
 			os.Mkdir("Downloads", 0755)
 		}
 
-		// tmp1(conn, scan, &peer)
+		tmp1(conn, scan, peer)
 
-		addr, _ := net.ResolveUDPAddr("udp", peer.Adresse)
-		if src.SendSecretRequest(conn, addr, privateKey) == -1 {
-			fmt.Println("Grosse erreur....")
-			return
-		}
-		src.SendChatMsg(conn, peer.Adresse, "youhouuuu", privateKey)
+		// addr, _ := net.ResolveUDPAddr("udp", peer.Adresse)
+		// if src.SendSecretRequest(conn, addr, privateKey) == -1 {
+		// 	fmt.Println("Grosse erreur....")
+		// 	return
+		// }
+		// src.SendChatMsg(conn, peer.Adresse, "youhouuuu", privateKey)
 	}
 
 }
@@ -660,7 +660,11 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	}
 
 	typeNode := tmp[39]
+
 	Value := tmp[40:]
+	if typeNode == utils.CHUNK {
+		Value = utils.Decryption(Value, peer.CryptoKey)
+	}
 
 	root := &utils.Node{
 		Type:    utils.TypeNode(typeNode),
@@ -811,10 +815,13 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 				return
 			}
 			if rp[4] == utils.DataReply {
-
+				tmp := rp[40:]
+				if peer.CryptoKey != nil {
+					tmp = utils.Decryption(tmp, peer.CryptoKey)
+				}
 				newnode := &utils.Node{
 					Type:    utils.TypeNode(rp[39]),
-					Content: rp[40:],
+					Content: tmp,
 				}
 				root.Childrens[j] = newnode
 				j++
@@ -832,9 +839,13 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 
 func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 	if dataReply[39] == utils.CHUNK {
+		tmp := dataReply[40:]
+		if peer.CryptoKey != nil {
+			tmp = utils.Decryption(tmp, peer.CryptoKey)
+		}
 		return &utils.Node{
 			Type:    utils.CHUNK,
-			Content: dataReply[40:],
+			Content: tmp,
 		}
 
 	} else {
