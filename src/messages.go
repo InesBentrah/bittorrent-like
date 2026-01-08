@@ -314,8 +314,9 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr, privateKey *ecdsa
 	OkSend <- true
 
 	data, n := SendRequest(conn, dstAddrUDP, utils.FindPeer(senderAddr.String()).Key, okreply, secret)
-	fmt.Println("keyBytes : ", data[7:7+n])
-	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+n])
+
+	fmt.Println("keyBytes : ", data[7:n-64])
+	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : n-64])
 	if err != nil {
 		fmt.Println("erreur lors de la recuperation de la cle dans le request !!!")
 		return -1
@@ -665,8 +666,8 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	}
 
 	len := binary.BigEndian.Uint16(data[5:7])
-	fmt.Println("keyBytes : ", data[7:7+len])
-	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+len])
+	fmt.Println("keyBytes : ", data[7:len-64])
+	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : len-64])
 	if err != nil {
 		fmt.Println("erreur lors de la recuperation de la cle dans le request !!!")
 		return -1
