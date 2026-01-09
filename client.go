@@ -625,14 +625,14 @@ func main() {
 			os.Mkdir("Downloads", 0755)
 		}
 
-		tmp1(conn, scan, peer)
+		// tmp1(conn, scan, peer)
 
-		// addr, _ := net.ResolveUDPAddr("udp", peer.Adresse)
-		// if src.SendSecretRequest(conn, addr, privateKey) == -1 {
-		// 	fmt.Println("Grosse erreur....")
-		// 	return
-		// }
-		// src.SendChatMsg(conn, peer.Adresse, "youhouuuu", privateKey)
+		addr, _ := net.ResolveUDPAddr("udp", peer.Adresse)
+		if src.SendSecretRequest(conn, addr, privateKey) == -1 {
+			fmt.Println("Grosse erreur....")
+			return
+		}
+		src.SendChatMsg(conn, peer.Adresse, "youhouuuu", privateKey)
 	}
 
 }

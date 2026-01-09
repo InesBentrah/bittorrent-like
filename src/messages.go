@@ -728,8 +728,8 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 
 	id := utils.GenereNewID()
 	peer := utils.FindPeer(destAddr)
-	buf := make([]byte, len(message))
-	copy(buf, message)
+	buf := make([]byte, len(message)+len(utils.Username)+3)
+	copy(buf, append([]byte(utils.Username+" : "), message...))
 
 	if peer.CryptoKey == nil {
 		fmt.Println("CryptoKey nul...Impossible de continuer")

@@ -167,31 +167,35 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey, privateKe
 }
 
 func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, privateKey *ecdsa.PrivateKey, key *ecdh.PublicKey) []byte {
-	sizemsg := 1024 - len(Username) - 1 - 64 // 64 pour la signature
-	if len(chatmsg) > sizemsg {
+	sizemsg := 1024 - 64 // 64 pour la signature
+	if key != nil && len(chatmsg)+12+16 > sizemsg {
+		log.Panic("msg too long need : len(msg)<=", sizemsg)
+	} else if len(chatmsg) > sizemsg {
 		log.Panic("msg too long need : len(msg)<=", sizemsg)
 	}
 
+	var msg []byte
 	if len(chatmsg) <= sizemsg {
-		msgTosend := append([]byte(Username+" : "), chatmsg...)
-
-		length := uint16(len(msgTosend))
-		msg := make([]byte, 7+length)
-		binary.BigEndian.PutUint32(msg[0:4], id)
-
-		msg[4] = uint8(ChatRequest)
-
-		binary.BigEndian.PutUint16(msg[5:7], length)
 		if key != nil {
-			copy(msg[7:], Encryption(msgTosend, cryptoKey))
+			msgBytes := Encryption(chatmsg, cryptoKey)
+			msg := make([]byte, 7+len(msgBytes))
+			binary.BigEndian.PutUint32(msg[0:4], id)
+
+			msg[4] = uint8(ChatRequest)
+			binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)))
+			copy(msg[7:], msgBytes)
 		} else {
-			copy(msg[7:], Encryption(msgTosend, cryptoKey))
+			msg := make([]byte, 7+len(chatmsg))
+			binary.BigEndian.PutUint32(msg[0:4], id)
+
+			msg[4] = uint8(ChatRequest)
+			binary.BigEndian.PutUint16(msg[5:7], uint16(len(msg)))
+			copy(msg[7:], chatmsg)
 		}
 		return SignMessage(msg, privateKey)
 	}
 
 	return nil
-
 }
 
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {
