@@ -26,11 +26,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	var buffer []byte
 	RTT := utils.RTTi
 
-	value, ok := utils.GetPeer(destAddr.String())
+	peer, ok := utils.GetPeer(destAddr.String())
 
 	if ok {
-		value.ExpireTime = time.Now().Add(5 * time.Minute)
-		utils.AddPeerConnected(value)
+		peer.ExpireTime = time.Now().Add(5 * time.Minute)
 	}
 	request := getrequest()
 
@@ -406,7 +405,6 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	peer, okConnect := utils.GetPeer(senderAddr.String())
 	if okConnect {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
-		utils.AddPeerConnected(peer)
 	}
 
 	switch typemsg {
@@ -518,7 +516,31 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 		return -1
 	}
 
+	if string(sendername) != utils.ServerName {
+		newPeer :=
+			&utils.Peer{
+				Name:         string(sendername),
+				Key:          peerPublicKey,
+				Adresse:      senderAddr.String(),
+				Intermediary: true,
+				ExpireTime:   time.Now().Add(5 * time.Minute),
+				Slidingw: &utils.SlidingW{
+					CWND:           utils.MSS,
+					Seuil:          utils.Seuil,
+					MsgTosend:      make(chan []byte, 5000),
+					FenetreSended:  make(map[string](chan utils.Reply)),
+					FenetreReceive: make(chan []byte, 5000),
+					RWND:           utils.Seuil,
+				},
+			}
+		go ThreadWrite(conn, newPeer.Adresse, newPeer.Slidingw)
+		go ThreadHandlerRquest(conn, newPeer.Adresse, newPeer.Slidingw)
+		utils.AddPeerConnected(newPeer)
+
+	}
+
 	HelloReply := utils.GetHello(id, true, utils.Username, privateKey)
+
 	n, err := conn.WriteTo(HelloReply, senderAddr)
 	if err != nil {
 		log.Println(err)
@@ -532,18 +554,6 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 
 	if utils.DebugGlobal {
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
-	}
-	if string(sendername) != utils.ServerName {
-		newPeer :=
-			utils.Peer{
-				Name:         string(sendername),
-				Key:          peerPublicKey,
-				Adresse:      senderAddr.String(),
-				Intermediary: true,
-				ExpireTime:   time.Now().Add(5 * time.Minute),
-			}
-		utils.AddPeerConnected(newPeer)
-
 	}
 
 	return 1
@@ -700,13 +710,13 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 	// envoye de la requete à B
 	length := binary.BigEndian.Uint16(data[5:7])
 
-	if len(data) != 7+int(length)+64 || (length != 8 && length != 18) {
+	if len(data) != 7+int(length)+64 || (length != 6 && length != 18) {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
 		return nil
 	}
 
 	// ipv4
-	if length == 8 {
+	if length == 6 {
 
 		peerAddrIP := data[7 : 7+(length-2)]
 		ipv4 := net.IP(peerAddrIP)
@@ -953,15 +963,21 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	}
 
 	peer, ok := utils.GetPeer(peerAddr)
-	//fmt.Println(peerName)
-	//fmt.Println(ok)
 
 	if !ok {
-		newPeer := utils.Peer{
+		newPeer := &utils.Peer{
 			Name:       peerName,
 			Key:        peerPublicKey,
 			Adresse:    peerAddr,
 			ExpireTime: time.Now().Add(5 * time.Minute),
+			Slidingw: &utils.SlidingW{
+				CWND:           utils.MSS,
+				Seuil:          utils.Seuil,
+				MsgTosend:      make(chan []byte, 5000),
+				FenetreSended:  make(map[string](chan utils.Reply)),
+				FenetreReceive: make(chan []byte, 5000),
+				RWND:           utils.Seuil,
+			},
 		}
 		utils.AddPeerConnected(newPeer)
 		go KeepAlive(conn, peerAddr)
@@ -1003,16 +1019,18 @@ func ThreadListener(conn *net.UDPConn) {
 		if utils.ThreadDebug {
 			fmt.Println("(ThreadListener) Listener n to send ", n)
 		}
-		data := utils.Datagramme{Data: buffer[:n], SenderAddr: srcAddr, Size: n}
+
 		if typemsg < 128 {
 			utils.ChListenToWriteHandlerRequest <- data
 
 		} else {
 			idstr := fmt.Sprintf("%d", binary.BigEndian.Uint32(buffer[0:4]))
 			key := idstr + ":" + srcAddr.String()
+
 			utils.MuFS.Lock()
 			chanReply, ok := utils.FenetreSended[key]
 			utils.MuFS.Unlock()
+
 			if ok {
 				log.Println("Thread Listen send Reply")
 				chanReply <- data
@@ -1024,7 +1042,7 @@ func ThreadListener(conn *net.UDPConn) {
 
 }
 
-func ThreadHandlerRquest(conn *net.UDPConn) {
+func ThreadHandlerRequest(conn *net.UDPConn, senderAddr string, slidingW *utils.SlidingW) {
 	for {
 		data := <-utils.ChListenToWriteHandlerRequest
 		if utils.ThreadDebug {
@@ -1033,6 +1051,111 @@ func ThreadHandlerRquest(conn *net.UDPConn) {
 		go func(rq utils.Datagramme) {
 			HandleRequest(conn, rq.SenderAddr, rq.Data, utils.PrivateKey)
 		}(data)
+	}
+
+}
+
+// thread qui implement la controle de congestion et backoff exponentielle
+
+func ThreadWrite(conn *net.UDPConn, destAddr net.Addr, slidingW *utils.SlidingW) {
+
+	CWND := utils.MSS
+	Seuil := utils.Seuil
+
+	var rq *utils.RequestS
+	for {
+		peer, ok := utils.GetPeer(destAddr.String())
+		// si l'association est supprimé alors on arrete le thread
+		if !ok {
+			log.Println("peer : ", peer.Name, "/", peer.Adresse, "has disconnected")
+			break
+		}
+		RTT := utils.RTTi
+
+		// remplir la fenetre d'emission
+
+		count := 0
+		countRq := 0
+		for {
+			if rq != nil && rq.WaitRp != nil {
+				slidingW.MuFS.Lock()
+				slidingW.FenetreSended = append(slidingW.FenetreSended, rq)
+				slidingW.MuFS.Unlock()
+			}
+			select {
+			case rq = <-slidingW.MsgTosend:
+				if uint32(count+len(rq.Data)) <= CWND {
+					slidingW.MuFS.Lock()
+					slidingW.FenetreSended = append(slidingW.FenetreSended, rq)
+					slidingW.MuFS.Unlock()
+					count += len(rq.Data)
+					countRq++
+				}
+
+			default:
+				if countRq <= 0 {
+					time.Sleep(500 * time.Millisecond)
+				}
+			}
+			if count > int(CWND) || countRq != 0 {
+				break
+			}
+		}
+
+		log.Println("envoi", countRq, " de requete")
+
+		for {
+			var TrueFenetreSended []*utils.RequestS = nil
+			slidingW.MuFS.Lock()
+			for _, rq := range slidingW.FenetreSended {
+				n, err := conn.WriteTo(rq.Data, destAddr)
+				if err != nil {
+					log.Println(err)
+					return
+				}
+				if utils.DebugGlobal {
+					log.Println("send", n, "octet")
+				}
+				if rq.WaitRp != nil {
+					TrueFenetreSended = append(TrueFenetreSended, rq)
+				}
+			}
+			slidingW.FenetreSended = TrueFenetreSended
+			slidingW.MuFS.Unlock()
+
+			select {
+			// On nous reveille que si tous les acks(des rq dans la fenetre) sont recu
+			case <-slidingW.OkAcks:
+				if CWND < Seuil {
+					CWND = min(2*CWND, Seuil)
+				} else {
+					CWND = CWND + utils.MSS
+				}
+				break
+			case <-time.After(time.Duration(RTT) * time.Second):
+
+				// controle de congestion
+				Seuil = CWND / 2
+				CWND = utils.MSS
+
+				// retransmission à expiration
+				//backoff exponenetielle
+				if RTT >= utils.RTTseuil {
+					slidingW.MuFS.Lock()
+					for _, rq := range slidingW.FenetreSended {
+						rq.WaitRp <- utils.Reply{Data: nil, Timeout: true}
+					}
+					slidingW.FenetreSended = nil
+					slidingW.MuFS.Unlock()
+				} else {
+					RTT = RTT * 2
+					continue
+				}
+
+			}
+
+		}
+
 	}
 
 }

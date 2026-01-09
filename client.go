@@ -343,7 +343,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 
 	addr, ok := utils.GetPeerAddr(peername)
 	peer, _ := utils.GetPeer(addr)
-	CurrPeerConnected = &peer
+	CurrPeerConnected = peer
 	CurrList = make(map[string][]byte)
 	log.Println("before Send Root")
 	root, n := src.SendRootRequest(utils.ConnCommu, peer.Adresse, peer.Key)
@@ -378,8 +378,6 @@ func main() {
 		log.Fatal("ListenAndServe: ", err)
 	} else {
 		utils.Root = src.CreateTreeFromDir()
-		//src.PrintArbre(utils.Root)
-		//src.SearchFromHash(utils.Root, utils.GetHashOfNode(*utils.Root), utils.Server)
 		gui.GuiTerminal()
 
 	}

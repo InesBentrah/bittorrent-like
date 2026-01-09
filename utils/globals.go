@@ -56,30 +56,52 @@ type Directory struct {
 }
 
 type Peer struct {
-	Name           string
-	Key            *ecdsa.PublicKey
-	CryptoKey      *ecdh.PublicKey
-	Adresse        string
-	ExpireTime     time.Time
-	Intermediary   bool
-	sendHelloRq    bool
-	receiveHelloRq bool
-	Root           Node
-	Chat           []string
+	Name         string
+	Key          *ecdsa.PublicKey
+	CryptoKey    *ecdh.PublicKey
+	Adresse      string
+	ExpireTime   time.Time
+	Intermediary bool
+	Root         *Node
+	Chat         []string
+	Slidingw     *SlidingW
+}
+
+type RequestS struct {
+	Data   []byte
+	WaitRp chan Reply
+}
+
+type Reply struct {
+	Data    []byte
+	Timeout bool
+}
+
+type SlidingW struct {
+	CWND  uint32
+	Seuil uint32
+	// les messages à envoyer
+	MsgTosend chan (*RequestS)
+	MuFS      sync.Mutex
+	// tab de requete qui attente la
+	FenetreSended []*RequestS
+	OkAcks        chan bool
+
+	// fenetre de reception
+	FenetreReceive chan ([]byte)
+	MuR            sync.Mutex
+	RWND           uint32
 }
 
 type Datagramme struct {
-	SenderAddr net.Addr
-	Data       []byte
-	Size       int
+	Data []byte
+	Size int
 }
 
 type ConfidentialityKeys struct {
 	PrivateKeyCrypto *ecdh.PrivateKey
 	PublicKeyCrypto  *ecdh.PublicKey
 }
-
-const FenetreSize = 16
 
 /*
 Liste des extensions disponibles :
@@ -101,15 +123,16 @@ var Username string
 var Root *Node
 
 var MuPeerC sync.Mutex
-var PeersConnected map[string]Peer = make(map[string]Peer)
+var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
 var OkHelloRequestServer chan bool = make(chan bool)
 
 var MuFS sync.Mutex
-var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
 
-var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
+//var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
+
+//var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
@@ -123,3 +146,6 @@ var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
 var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
 
 var ConnCommu *net.UDPConn = nil
+
+var MSS uint32 = 1272    // 1272o(un diagramme udp)
+var Seuil uint32 = 65536 // 65ko

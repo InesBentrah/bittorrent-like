@@ -36,20 +36,20 @@ func FindPeer(peerAddr string) *Peer {
 	defer MuPeerC.Unlock()
 	for _, peer := range PeersConnected {
 		if peer.Adresse == peerAddr {
-			return &peer
+			return peer
 		}
 	}
 	return nil
 }
 
-func AddPeerConnected(newpeer Peer) {
+func AddPeerConnected(newpeer *Peer) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
 	PeersConnected[newpeer.Adresse] = newpeer
 	NameAddrConnect[newpeer.Name] = newpeer.Adresse
 }
 
-func GetPeer(addr string) (Peer, bool) {
+func GetPeer(addr string) (*Peer, bool) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
 	value, ok := PeersConnected[addr]
@@ -76,7 +76,7 @@ func RemovePeerConnected(peername string) bool {
 func CleanPeerConnected() {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
-	listToclean := []Peer{}
+	listToclean := []*Peer{}
 	for _, item := range PeersConnected {
 		if item.ExpireTime.Before(time.Now()) {
 			if DebugGlobal {
@@ -129,11 +129,11 @@ func CreateFileFromContent(peerName string, fileName string, data []byte) bool {
 func ContentFile(name string) []byte {
 	file, err := os.ReadFile(name)
 	if err == os.ErrNotExist {
-		fmt.Println("Error while opening the non existing file %s", name)
+		fmt.Printf("Error while opening the non existing file %s\n", name)
 		return nil
 	}
 	if err != nil {
-		fmt.Println("(ContentFile) Error while opening the file %s : ", name, err)
+		fmt.Printf("(ContentFile) Error while opening the file %s : %s\n", name, err)
 		return nil
 	}
 
@@ -143,7 +143,7 @@ func ContentFile(name string) []byte {
 func CopyFile(src string, dst string) bool {
 	fic, err := os.Open(src)
 	if err != nil {
-		fmt.Println("(copyFileOpen) Error while opening the file %s : ", src, err)
+		fmt.Printf("(copyFileOpen) Error while opening the file %s : %s\n", src, err)
 		return false
 	}
 	defer fic.Close()
@@ -155,14 +155,14 @@ func CopyFile(src string, dst string) bool {
 
 	fic2, err := os.Create(dst)
 	if err != nil {
-		fmt.Println("(copyFileCreate)Error while creating the file %s : ", dst, err)
+		fmt.Printf("(copyFileCreate)Error while creating the file %s : %s\n", dst, err)
 		return false
 	}
 	defer fic2.Close()
 
 	_, err = io.Copy(fic2, fic)
 	if err != nil {
-		fmt.Println("(copyFileCopy)Error while copying the file %s to %s : ", src, dst, err)
+		fmt.Printf("(copyFileCopy)Error while copying the file %s to %s : %s\n", src, dst, err)
 		return false
 	}
 
