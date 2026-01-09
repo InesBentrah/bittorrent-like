@@ -178,18 +178,18 @@ func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, privateKey
 	if len(chatmsg) <= sizemsg {
 		if key != nil {
 			msgBytes := Encryption(chatmsg, cryptoKey)
-			msg := make([]byte, 7+len(msgBytes))
+			msg = make([]byte, 7+len(msgBytes))
 			binary.BigEndian.PutUint32(msg[0:4], id)
 
 			msg[4] = uint8(ChatRequest)
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)))
 			copy(msg[7:], msgBytes)
 		} else {
-			msg := make([]byte, 7+len(chatmsg))
+			msg = make([]byte, 7+len(chatmsg))
 			binary.BigEndian.PutUint32(msg[0:4], id)
 
 			msg[4] = uint8(ChatRequest)
-			binary.BigEndian.PutUint16(msg[5:7], uint16(len(msg)))
+			binary.BigEndian.PutUint16(msg[5:7], uint16(len(chatmsg)))
 			copy(msg[7:], chatmsg)
 		}
 		return SignMessage(msg, privateKey)
