@@ -43,13 +43,7 @@ func GuiTerminal() {
 	}
 	utils.ConnCommu = conn
 
-	//fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
-
-	//go ThreadControl()
-
 	go src.ThreadListener(conn)
-
-	go src.ThreadHandlerRquest(conn)
 
 	//Hanshake avec le serveur
 	ok, peerAddr := src.HandShake(utils.ServerName, conn)
@@ -95,7 +89,7 @@ func GuiTerminal() {
 
 	}()
 
-	var peer utils.Peer
+	var peer *utils.Peer
 
 	// start to connect
 
@@ -129,7 +123,7 @@ func GuiTerminal() {
 			peer, _ = utils.GetPeer(addr)
 		}
 
-		tmp1(conn, scan, &peer)
+		tmp1(conn, scan, peer)
 
 	}
 
@@ -157,7 +151,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 			if utils.DebugGlobal {
 				fmt.Println("start ", i, "end", i+32)
 			}
-			rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
+			rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), dataReply[i:i+32], peer.Key)
 			if utils.DebugGlobal {
 				fmt.Println("apres SendDatum")
 			}
@@ -205,7 +199,7 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 			wg.Add(1)
 			go func(j int) {
 				defer wg.Done()
-				rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
+				rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), dataReply[i:i+32], peer.Key)
 				if ok == -1 {
 					fmt.Println("Echec de la recupération de la réponse....")
 					return
@@ -227,7 +221,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 		// Demande du root du serveur
 		fmt.Println("==>> Demande du root ")
 	}
-	tmp, _ := src.SendRootRequest(conn, peer.Adresse, peer.Key)
+	tmp, _ := src.SendRootRequest(conn, peer.Adresse.String(), peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return -1
@@ -237,7 +231,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 
 	// get node rooot
 
-	tmp, _ = src.SendDatumRequest(conn, peer.Adresse, roohash, peer.Key)
+	tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), roohash, peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
 		return -1
@@ -304,7 +298,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				}
 			} else {
 
-				tmp, _ = src.SendDatumRequest(conn, peer.Adresse, hash, peer.Key)
+				tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), hash, peer.Key)
 				if len(tmp) == 0 {
 					fmt.Println("Echec de la recupération de la réponse....")
 					continue

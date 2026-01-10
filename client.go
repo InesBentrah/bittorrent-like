@@ -63,8 +63,6 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 
 		go src.ThreadListener(conn)
 
-		go src.ThreadHandlerRquest(conn)
-
 		//Hanshake avec le serveur
 
 		ok, peerAddr := src.HandShake(utils.ServerName, conn)
@@ -346,10 +344,10 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 	CurrPeerConnected = peer
 	CurrList = make(map[string][]byte)
 	log.Println("before Send Root")
-	root, n := src.SendRootRequest(utils.ConnCommu, peer.Adresse, peer.Key)
+	root, n := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
 	log.Println("after Send Root")
 
-	tmp, l := src.SendDatumRequest(utils.ConnCommu, peer.Adresse, root[7:7+n], peer.Key)
+	tmp, l := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), root[7:7+n], peer.Key)
 	data := tmp[7+32 : 7+l]
 	cpt := 0
 	for {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"os"
 
 	"time"
@@ -20,22 +19,11 @@ func GenereNewID() []byte {
 	return id
 }
 
-func FindNamePeer(con net.Conn, peers map[string]Peer) string {
-	addrSender := con.RemoteAddr().String()
-	for _, peer := range peers {
-		if peer.Adresse == addrSender {
-			return peer.Name
-		}
-	}
-
-	return ""
-}
-
 func FindPeer(peerAddr string) *Peer {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
 	for _, peer := range PeersConnected {
-		if peer.Adresse == peerAddr {
+		if peer.Adresse.String() == peerAddr {
 			return peer
 		}
 	}
@@ -45,8 +33,8 @@ func FindPeer(peerAddr string) *Peer {
 func AddPeerConnected(newpeer *Peer) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
-	PeersConnected[newpeer.Adresse] = newpeer
-	NameAddrConnect[newpeer.Name] = newpeer.Adresse
+	PeersConnected[newpeer.Adresse.String()] = newpeer
+	NameAddrConnect[newpeer.Name] = newpeer.Adresse.String()
 }
 
 func GetPeer(addr string) (*Peer, bool) {
@@ -91,7 +79,7 @@ func CleanPeerConnected() {
 		adr := item.Adresse
 		name := item.Name
 		log.Println(name, "is delete from connected liste")
-		delete(PeersConnected, adr)
+		delete(PeersConnected, adr.String())
 		delete(NameAddrConnect, name)
 	}
 }

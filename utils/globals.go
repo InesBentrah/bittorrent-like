@@ -59,7 +59,7 @@ type Peer struct {
 	Name         string
 	Key          *ecdsa.PublicKey
 	CryptoKey    *ecdh.PublicKey
-	Adresse      string
+	Adresse      net.Addr
 	ExpireTime   time.Time
 	Intermediary bool
 	Root         *Node
@@ -68,45 +68,36 @@ type Peer struct {
 }
 
 type RequestS struct {
+	GetRq  func() []byte
 	Rq     []byte
-	WaitRp chan Reply
-	Rp     Reply
+	WaitRp chan *Reply
+	Rp     *Reply
+	RTT    int
 }
 
 type Reply struct {
 	Data    []byte
 	Timeout bool
+	N       int
+	Err     error
 }
 
 type SlidingW struct {
-	// les messages à envoyer
-	MsgTosend chan (*RequestS)
-	MuFS      sync.Mutex
-	// tab de requete qui attente la
-	FenetreSended []*RequestS
-	OkAcks        chan bool
-
-	// fenetre de reception
-	FenetreReceive chan ([]byte)
-	MuR            sync.Mutex
-	RWND           uint32
+	BufferToSend  chan *RequestS
+	BufferReceive chan *Datagramme
+	BufferRp      chan *Datagramme
 }
 
 type Datagramme struct {
-	Data []byte
-	Size int
+	Data       []byte
+	Size       int
+	SenderAddr net.Addr
 }
 
 type ConfidentialityKeys struct {
 	PrivateKeyCrypto *ecdh.PrivateKey
 	PublicKeyCrypto  *ecdh.PublicKey
 }
-
-/*
-Liste des extensions disponibles :
-  - Mise en place de la confidentialité
-  - Possibilité de faire l'intermédiaire de la traversé de NAT
-*/
 
 // *** revoir si c'est la bonne manière de remplir le champs pour Hello
 const Nbr_extensions = (1 << 1) | (1 << 2)
@@ -126,12 +117,11 @@ var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
 var OkHelloRequestServer chan bool = make(chan bool)
-
+var ChanHelloRequest chan Datagramme = make(chan Datagramme, 1000)
+var HelloRpMap map[string]chan *Datagramme = make(map[string]chan *Datagramme)
 var MuFS sync.Mutex
 
 //var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
-
-//var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
@@ -146,5 +136,5 @@ var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
 
 var ConnCommu *net.UDPConn = nil
 
-var MSS uint32 = 1      // 1272o(un diagramme udp)
-var Seuil uint32 = 1000 //
+var MSS uint32 = 1      //
+var Seuil uint32 = 2000 //

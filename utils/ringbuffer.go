@@ -22,7 +22,7 @@ type Ringbuffer struct {
 	OkWrite chan bool
 }
 
-func createRingBuffer(size int) *Ringbuffer {
+func CreateRingBuffer(size int) *Ringbuffer {
 	return &Ringbuffer{
 		Tab:     make([]*RequestS, size),
 		IndexR:  0,
@@ -76,7 +76,6 @@ func WaitForRead(buffer *Ringbuffer) {
 	buffer.Count--
 	buffer.MuC.Unlock()
 }
-
 func WriteInRingBuffer(buffer *Ringbuffer, rq *RequestS) {
 	WaitForWrite(buffer)
 	buffer.MuT.Lock()
@@ -91,12 +90,17 @@ func ReadFromRingBuffer(buffer *Ringbuffer) *RequestS {
 	WaitForRead(buffer)
 	buffer.MuT.Lock()
 	r := buffer.Tab[buffer.IndexR]
-	buffer.Tab[buffer.IndexR] = nil
-	buffer.IndexR = (buffer.IndexR + 1) % buffer.Size
-	buffer.MuT.Unlock()
-	EndRead(buffer)
-	return r
-
+	if r.Rp != nil {
+		buffer.Tab[buffer.IndexR] = nil
+		buffer.IndexR = (buffer.IndexR + 1) % buffer.Size
+		buffer.MuT.Unlock()
+		EndRead(buffer)
+		return r
+	} else {
+		buffer.MuT.Unlock()
+		EndRead(buffer)
+		return nil
+	}
 }
 
 func PeekRangeRingBuffer(buffer *Ringbuffer, size int) (int, []*RequestS) {
@@ -108,7 +112,6 @@ func PeekRangeRingBuffer(buffer *Ringbuffer, size int) (int, []*RequestS) {
 	} else {
 		r = buffer.Tab[buffer.IndexR:buffer.IndexW]
 	}
-
 	buffer.MuT.Unlock()
 	return len(r), r
 }
