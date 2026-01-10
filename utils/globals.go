@@ -68,8 +68,9 @@ type Peer struct {
 }
 
 type RequestS struct {
-	Data   []byte
+	Rq     []byte
 	WaitRp chan Reply
+	Rp     Reply
 }
 
 type Reply struct {
@@ -78,8 +79,6 @@ type Reply struct {
 }
 
 type SlidingW struct {
-	CWND  uint32
-	Seuil uint32
 	// les messages à envoyer
 	MsgTosend chan (*RequestS)
 	MuFS      sync.Mutex
@@ -147,5 +146,5 @@ var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
 
 var ConnCommu *net.UDPConn = nil
 
-var MSS uint32 = 1272    // 1272o(un diagramme udp)
-var Seuil uint32 = 65536 // 65ko
+var MSS uint32 = 1      // 1272o(un diagramme udp)
+var Seuil uint32 = 1000 //

@@ -525,12 +525,8 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 				Intermediary: true,
 				ExpireTime:   time.Now().Add(5 * time.Minute),
 				Slidingw: &utils.SlidingW{
-					CWND:           utils.MSS,
-					Seuil:          utils.Seuil,
-					MsgTosend:      make(chan []byte, 5000),
-					FenetreSended:  make(map[string](chan utils.Reply)),
 					FenetreReceive: make(chan []byte, 5000),
-					RWND:           utils.Seuil,
+					RWND:           5000,
 				},
 			}
 		go ThreadWrite(conn, newPeer.Adresse, newPeer.Slidingw)
@@ -971,10 +967,6 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			Adresse:    peerAddr,
 			ExpireTime: time.Now().Add(5 * time.Minute),
 			Slidingw: &utils.SlidingW{
-				CWND:           utils.MSS,
-				Seuil:          utils.Seuil,
-				MsgTosend:      make(chan []byte, 5000),
-				FenetreSended:  make(map[string](chan utils.Reply)),
 				FenetreReceive: make(chan []byte, 5000),
 				RWND:           utils.Seuil,
 			},
