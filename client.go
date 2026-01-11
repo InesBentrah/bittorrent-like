@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/ecdsa"
 	"encoding/binary"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net"
@@ -24,11 +26,23 @@ var publicKey *ecdsa.PublicKey = utils.GetPublicKey(privateKey)
 var addrLocal *net.Addr = nil
 var addrRemote *net.Addr = nil
 
+var validationFile bool = false
+var nameUsed bool = false
+var filesAdded []string
+var filesListState map[string]bool = make(map[string]bool)
+var ActualPeerName string = ""
+var ActualPeer *utils.Peer = nil
 var fistAdd = true
+var errorHandShake = false
+var currentDirectory string
+var currentHashAsked []byte
+var lenCurrentHashAsked int
+var hashDirectory [][]byte = make([][]byte, 1024)
+var lenHashDirectory int
+var entries map[string]([]byte)
+var currentNode *utils.Node
 
 var connCommu *net.UDPConn = nil
-var CurrPeerConnected *utils.Peer = nil
-var CurrList map[string][]byte = nil
 
 func ThreadListener(conn *net.UDPConn) {
 	log.Println("*** ThreadListener ***")
@@ -153,38 +167,53 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	return ok, peerAddr
 }
 
-func nameGet(w http.ResponseWriter, r *http.Request) {
-	const data = `<!DOCTYPE html>
-<html>
-<head></head>
-<body>
-<div style="margin:auto;">
-<form action="/subcribe-name" method="post">
-Enter a name to subscribe: <input type="text" name="name"/> <input type="submit"/></form>
-</div>
-</body>
-</html>`
+func NameGet(w http.ResponseWriter, r *http.Request) {
+	msg := ""
+	if nameUsed {
+		msg = "Already used"
+	}
+
+	data := `<!DOCTYPE html>
+		<html>
+		<head>
+		<meta charset="UTF-8">
+		<title> Subscribe </title>
+		<link rel="stylesheet" type="text/css" href="/css/nameGet.css">
+		</head>
+		<body>
+		<div class="form-container">
+			<h3>Enter a username </h3>
+			<form action="/subcribe-name" method="post">
+			<input type="text" name="name" color="red" placeholder="` + msg + `" required />
+			<input type="submit" value="Registration"/>
+			</form>
+		</div>
+		</body>
+		</html>`
 
 	if r.Method != "HEAD" && r.Method != "GET" {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, "(nameget) method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, data)
 }
 
-func subscribeName(w http.ResponseWriter, r *http.Request) {
-
+func SubscribeName(w http.ResponseWriter, r *http.Request) {
+	fmt.Println("*** SuscribeName ***")
 	if r.Method != "POST" {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, "(SubscribeName) method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	r.ParseForm()
 	name := r.Form.Get("name")
 
-	fmt.Println("name donné ", name)
+	if utils.DebugGlobal {
+		fmt.Println("name donné ", name)
+	}
 
 	if src.Subscribe(name, publicKey) {
+		nameUsed = false
 		utils.Username = name
 
 		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 0})
@@ -224,82 +253,92 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 
 		}
 
-		const data = `
-		<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8">
-  <title>Choisir un fichier</title>
-</head>
-<body>
-  <h2>Partager des fichiers</h2>
-
-  <form action="/share-files" method="post"  enctype="multipart/form-data">
-    <input type="file" id="files" name="files" multiple />
-    <br><br>
-    <button type="submit">Envoyer</button>
-  </form>
-
-</body>
-</html>
-`
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, data)
+		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 
 	} else {
-
-		const data = `<!DOCTYPE html>
-			<html>
-			<head></head>
-			<body>
-			<div style="margin:auto;">
-			<form action="/subcribe-name" method="post">
-			Enter a name to subscribe: <input type="text" name="name"/> <input type="submit"/></form>
-			<div style="color:#f60814ff;">The name is used , try an another </div>
-			</div>
-			</body>
-			</html>`
-
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, data)
+		nameUsed = true
+		http.Redirect(w, r, "/name-get", http.StatusSeeOther)
 	}
 
 }
 
-func uploadFiles(w http.ResponseWriter, r *http.Request) {
+func UploadFiles(w http.ResponseWriter, r *http.Request) {
+	utils.Root = &utils.Node{}
+
+	if utils.Username == "" {
+		http.Redirect(w, r, "/name-get", http.StatusSeeOther)
+	}
+
+	if r.Method == http.MethodGet {
+		validation := ""
+		errors := ""
+
+		if validationFile {
+			files := []string{}
+			filesNotOk := []string{}
+
+			for _, file := range filesAdded {
+				if filesListState[file] {
+					files = append(files, "<li>"+"✅ "+file+"</li>")
+				} else {
+					filesNotOk = append(files, "<li>"+"❌ "+file+"</li>")
+				}
+			}
+
+			validation = `<ul id="files-list">` + strings.Join(files, "") + `</ul>`
+			errors = `<ul id="files-list">` + strings.Join(filesNotOk, "") + `</ul>`
+		}
+
+		data := `<!DOCTYPE html>
+			<html>
+			<head>
+				<meta charset="UTF-8">
+				<title>Share files</title>
+				<link rel="stylesheet" type="text/css" href="/css/shareFiles.css">
+			</head>
+			<body>
+			<div class="forms">
+				<div class="form-container">
+					<h2>Select your files</h2>
+					<form method="post" action="/share-files" enctype="multipart/form-data">
+						<input type="file" id="files" name="files" multiple />
+						<br><br>
+						<h6>All files ready while be copied into the folder "uploads".</h6>
+						<br>
+						<input type="submit" value="Vérifier"/>
+					</form>
+				</div>
+				<br><br>
+				<div class="files-state">
+					<div class="form-container-ok">
+						<h3>Files ready</h3>
+						<form action="/peersChoice" method="post" enctype="multipart/form-data">` + validation + `<input type="submit" value="Envoyer"/></form>
+					</div>
+					<br><br>
+					<div class="form-container-ko">
+						<h3>Files with error encountered</h3>
+						<form action="/share-files" method="post" enctype="multipart/form-data">` + errors + `<input type="submit" value="Réessayer"/></form>
+					</div>
+				</div>
+			</div>
+			</body>
+			</html>
+			`
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, data)
+		return
+	}
 	if r.Method != http.MethodPost {
-		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
+		http.Error(w, "(upload loader) not allowed method", http.StatusMethodNotAllowed)
 		return
 	}
 
-	const data = `
-		<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8">
-  <title>Choisir un fichier</title>
-</head>
-<body>
-  <h2>Partager des fichiers</h2>
-
-  <form action="/share-files" method="post"  enctype="multipart/form-data">
-    <input type="file" id="files" name="files" multiple />
-    <br><br>
-    <button type="submit">Envoyer</button>
-  </form>
-
-</body>
-</html>
-`
-	fmt.Fprintf(w, data)
-
+	uploadHandler(w, r)
 }
 
 func uploadHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
-		return
-	}
+	fmt.Println("*** uploadHandler ***")
 
 	const maxUploadSize = 50 << 20 // 50MB total (à ajuster)
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
@@ -312,10 +351,15 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	// Récupère la liste des fichiers
 	fileHeaders := r.MultipartForm.File["files"]
 	if len(fileHeaders) == 0 {
-		http.Error(w, "Aucun fichier reçu (champ 'files')", http.StatusBadRequest)
+		utils.Root = src.CreateTree([]string{})
+
+		validationFile = true
+		fmt.Println("==>> Redirection vers /share-files")
+		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 		return
 	}
 
+	// Suppression des fichiers qu'il ya avit dans uploads
 	uploadDir := "./uploads"
 	if fistAdd {
 		err := os.RemoveAll(uploadDir)
@@ -325,18 +369,18 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		fistAdd = false
 	}
 
+	// Creation du dossier
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
 		http.Error(w, "Impossible de créer le dossier uploads", http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "Upload réussi ✅ (%d fichier(s))<br><br>", len(fileHeaders))
-
+	fmt.Println("==>> Boucle des fichiers gérés")
 	for _, fh := range fileHeaders {
 		src, err := fh.Open()
 		if err != nil {
-			fmt.Fprintf(w, "❌ Erreur ouverture: %s<br>", fh.Filename)
+			filesAdded = append(filesAdded, fh.Filename)
+			filesListState[fh.Filename] = false
 			continue
 		}
 
@@ -348,21 +392,24 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		dst, err := os.Create(dstPath)
 		if err != nil {
 			src.Close()
-			fmt.Fprintf(w, "❌ Erreur création: %s<br>", original)
+			filesAdded = append(filesAdded, fh.Filename)
+			filesListState[fh.Filename] = false
 			continue
 		}
 
 		_, copyErr := io.Copy(dst, src)
 
-		dst.Close()
-		src.Close()
+		defer dst.Close()
+		defer src.Close()
 
 		if copyErr != nil {
-			fmt.Fprintf(w, "❌ Erreur écriture: %s<br>", original)
+			filesAdded = append(filesAdded, fh.Filename)
+			filesListState[fh.Filename] = false
 			continue
 		}
 
-		fmt.Fprintf(w, "✅ %s → %s<br>", original, dstPath)
+		filesListState[fh.Filename] = true
+		filesAdded = append(filesAdded, original)
 	}
 
 	files, err := os.ReadDir("./uploads")
@@ -378,135 +425,309 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("filenames", filesnames)
 	utils.Root = src.CreateTree(filesnames)
 
-	fmt.Fprintf(w, `<form action="/upload-files" method="post">
-  <button type="submit">go back to choose another files to update</button>
-</form> `)
-
-	fmt.Fprintf(w, `<form action="/StartExchange">
-  <button type="submit">Start To Exchange Files </button>
-</form> `)
-
+	validationFile = true
+	http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 }
 
 func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "HEAD" && r.Method != "GET" {
-		http.Error(w, "not allowed method", http.StatusMethodNotAllowed)
+	if utils.Root == nil {
+		fmt.Println("*** PAS DE ROOT ***")
+		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
+	}
+
+	fmt.Println("*** choosePersonneToExchange ***")
+	if r.Method != "HEAD" && r.Method != "GET" && r.Method != "POST" {
+		http.Error(w, "(choose personne to exchange) not allowed method", http.StatusMethodNotAllowed)
 		return
 	}
 
+	msg := ""
+	if errorHandShake {
+		msg = fmt.Sprintf(`<div class="err"><p>Error during handshake with %s</p></div><br>`, ActualPeerName)
+	}
+
 	peers := src.GetPeersList()
-	const data = `<!DOCTYPE html>
-			<html>
-			<head></head>
-			<body>
-			<div style="margin:auto;">
-			<form action="/Handshake" method="get">
-			<label for="peer-select">Choose a personne:</label>
-			<select name="peer" id="peer-select">
-			<option value="">--Please choose an option--</option>
-			%s
-			</select>
 
-			<button type="submit">Envoyer</button>
-
-			</form>
-			</div>
-			</body>
-			</html>`
 	options := ""
 	for _, item := range peers {
 		if item != "" && item != utils.Username {
 			options = options + "<option value=\"" + item + "\">" + item + "</option>"
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, data, options)
 
+	currentDirectory = "./"
+
+	const data = `<!DOCTYPE html>
+					<html>
+					<head>
+						<meta charset="UTF-8">
+						<title>Select a peer</title>
+						<link rel="stylesheet" type="text/css" href="/css/peerList.css">
+					</head>
+					<body>
+						<div class="form-container">
+							<h2>Choose a person:</h2>
+							<form action="/Handshake" method="get">
+								<select name="peer" id="peer-select" required>
+									<option value="">--Please choose an option--</option>
+									%s
+								</select>
+								<br><br>
+								<div class="info">
+									%s
+								</div>
+								<input type="submit" value="Begin communication"/>
+							</form>
+							<br>
+							<form action="/share-files" method="get">
+								<input type="submit" value="Go back"/>
+							</form>
+						</div>
+					</body>
+					</html>`
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, data, options, msg)
 }
 
 func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	peername := r.Form.Get("peer")
+	ActualPeerName = r.Form.Get("peer")
 
-	_, ok := utils.GetPeerAddr(peername)
+	addr, ok := utils.GetPeerAddr(ActualPeerName)
 	if !ok {
 		log.Println("not already connected")
 		if connCommu == nil {
 			http.Error(w, "had to suscirbe  before use", http.StatusBadRequest)
 			return
 		} else {
-			ok, _ := HandShake(peername, connCommu)
+			ok, _ := HandShake(ActualPeerName, connCommu)
 			if !ok {
+				errorHandShake = true
 
-				peers := src.GetPeersList()
-				const data = `<!DOCTYPE html>
-			<html>
-			<head></head>
-			<body>
-			<div style="margin:auto;">
-			<form action="/Handshake" method="get">
-			<label for="peer-select">Choose a personne:</label>
-			<select name="peer" id="peer-select">
-			<option value="">--Please choose an option--</option>
-			%s
-			</select>
-			<div style="color:#f60814ff;">Can't connect to %s</div>
-
-			<button type="submit">Envoyer</button>
-
-			</form>
-			</div>
-			</body>
-			</html>`
-				options := ""
-				for _, item := range peers {
-					if item != "" && item != utils.Username {
-						options = options + "<option value=\"" + item + "\">" + item + "</option>"
-					}
-				}
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				fmt.Fprintf(w, data, options, peername)
-				return
-
+				http.Redirect(w, r, "/peersChoice", http.StatusSeeOther)
 			}
-
 		}
-
 	}
 
-	addr, ok := utils.GetPeerAddr(peername)
+	_, err := os.Stat("Downloads")
+	if err != nil {
+		os.Mkdir("Downloads", 0755)
+	}
+
 	peer, _ := utils.GetPeer(addr)
-	CurrPeerConnected = &peer
-	CurrList = make(map[string][]byte)
-	log.Println("before Send Root")
-	root, n := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
-	log.Println("after Send Root")
+	ActualPeer = &peer
+	data, x := src.SendRootRequest(connCommu, peer.Adresse, peer.Key)
+	currentHashAsked, lenCurrentHashAsked = src.SendDatumRequest(connCommu, peer.Adresse, data[7:7+x], peer.Key)
 
-	tmp, l := src.SendDatumRequest(connCommu, peer.Adresse, root[7:7+n], peer.Key)
-	data := tmp[7+32 : 7+l]
-	cpt := 0
-	for {
-		entry := data[cpt : cpt+64]
-		nameEntry := string(entry[:32])
-		hashEntry := entry[32:]
-		CurrList[nameEntry] = hashEntry
-		fmt.Fprintf(w, "<br>%s</br>", nameEntry)
-		cpt += 64
-		if cpt >= len(data) {
-			break
-		}
+	root := &utils.Node{
+		Type:    utils.TypeNode(currentHashAsked[39]),
+		Content: currentHashAsked[40:],
 	}
 
+	ActualPeer.Root = root
+	hashDirectory[lenHashDirectory] = currentHashAsked
+	lenHashDirectory += 1
+
+	currentNode = ActualPeer.Root
+	entries = make(map[string]([]byte))
+	GetEntries(currentHashAsked, entries, ActualPeer, currentNode)
+	utils.AddPeerConnected(*ActualPeer)
+
+	http.Redirect(w, r, "/communication", http.StatusSeeOther)
+}
+
+func communicationSetting() (string, string) {
+	tree := ""
+
+	for name := range entries {
+		s := `<label class="item"><input type="radio" name="filename" value="%s"><span class="indent">%s</span></label>`
+		tree += fmt.Sprintf(s+"<br><br>", name, name)
+	}
+
+	chat := ""
+	for i := 0; i < len(ActualPeer.Chat); i++ {
+		chat += fmt.Sprintf(`<div class="chat">%s</div>`, html.EscapeString(ActualPeer.Chat[i]))
+	}
+
+	return tree, chat
+}
+
+func communicationPeer(w http.ResponseWriter, r *http.Request) {
+	if ActualPeerName == "" || currentDirectory == "" {
+		http.Redirect(w, r, "/peersChoice", http.StatusSeeOther)
+		return
+	}
+
+	fmt.Println("current Hash : ", currentHashAsked)
+
+	tree, chat := communicationSetting()
+
+	// Le rafraichissement de la page se fera chaque 15 secondes
+	data := `<!DOCTYPE html>
+				<html>
+				<head>
+					<meta http-equiv="refresh" content="15">
+					<title>Exchange</title>
+					<link rel="stylesheet" type="text/css" href="/css/communicationPage.css">
+				</head>
+				<body>
+				<div class="container">
+					<div class="buttons">
+						<form action="/peersChoice" method="get" class="back-form">
+							<input class="back" type="submit" value="Go back"/>
+						</form>
+						<br>
+						<form action="/send-request" method="get" class="back-form">
+							<input class="all" name="download-all" type="submit" value="Download all"/>
+						</form>
+					</div>
+					<form class="tree" action="/send-request">
+						<img src="/icons/folder.png" class="icon"><span>%s</span>
+						<br><br>
+						%s
+						<br><br>
+						<input type="submit" name="tree-back" value=".."/>
+						<input type="submit" name="get" value="Get"/>
+					</form>
+					<br><br><br>
+					<div class="chat">
+						<img src="/icons/messages.png" class="icon"><span>Chat with %s</span>
+						<br><br><br>
+						<div class="messages">
+						%s
+						</div>
+						<form class="chat-form" action="/send-request" method="post">
+							<input type="text" name="message" placeholder="Enter your message" required>
+							<input type="submit" value="Send">
+						</form>
+					</div>
+					<br><br>
+				</div>
+				</body>
+				</html>`
+
+	fmt.Fprintf(w, data, currentDirectory, tree, ActualPeerName, chat)
+}
+
+func downloadAll(hash []byte, path string, peer *utils.Peer) {
+	fmt.Println("*** downloadAll ***")
+
+	data, l := src.SendDatumRequest(connCommu, peer.Adresse, hash, peer.Key)
+	if l <= 40 && data[39] == utils.NoDataReply {
+		fmt.Println("Failure while asking data")
+		return
+	}
+
+	switch data[39] {
+
+	case utils.CHUNK, utils.BIG:
+		fmt.Println("(chunk/big)path :", path)
+		node := GetFile(data, peer)
+		if node != nil {
+			src.NodeToFic(peer, node, path, false)
+		} else {
+			fmt.Println("(downloadAll) aie aie aie...")
+			return
+		}
+	case utils.DIRECTORY:
+		fmt.Println("(directory)path :", path)
+
+		entries := data[40:]
+		err := os.MkdirAll(path, 0755)
+		if err != nil {
+			fmt.Println("(dir) Error while creating the directory : ", err)
+			return
+		}
+
+		for i := 0; i+64 <= len(entries); i += 64 {
+			name := string(bytes.Trim(entries[i:i+32], "\x00"))
+			entryHash := entries[i+32 : i+64]
+
+			downloadAll(entryHash, filepath.Join(path+"/"+name), peer)
+		}
+
+	case utils.BIGDIRECTORY:
+		entries := data[40:]
+		for i := 0; i+32 <= len(entries); i += 32 {
+			entryHash := entries[i : i+32]
+			downloadAll(entryHash, path, peer)
+		}
+
+	default:
+		fmt.Println("(downloadAll)aie aie aieeeeee")
+	}
+}
+
+func communicationHandler(w http.ResponseWriter, r *http.Request) {
+	r.ParseForm()
+	filename := r.Form.Get("filename")
+	msg := r.Form.Get("message")
+
+	if r.FormValue("download-all") != "" {
+		downloadAll(currentHashAsked[7:39], "Downloads/"+ActualPeerName+"/"+currentDirectory, ActualPeer)
+		http.Redirect(w, r, "/communication", http.StatusSeeOther)
+		return
+
+	} else if r.FormValue("tree-back") != "" {
+		if lenHashDirectory > 1 {
+			lenHashDirectory -= 1
+			currentHashAsked = hashDirectory[lenHashDirectory-1]
+
+			currentDirectory = currentDirectory[:len(currentDirectory)-1]
+			x := strings.LastIndex(currentDirectory, "/")
+			currentDirectory = currentDirectory[:x+1]
+
+			currentNode, _ = src.SearchFromHash(currentNode, currentHashAsked, ActualPeer)
+			entries = make(map[string]([]byte))
+			GetEntries(currentHashAsked, entries, ActualPeer, currentNode)
+		}
+		http.Redirect(w, r, "/communication", http.StatusSeeOther)
+		return
+	}
+
+	if filename == "" && msg != "" {
+		// c'est un envoi de messages
+		src.SendChatMsg(connCommu, ActualPeer.Adresse, msg, privateKey)
+
+	}
+	hash, _ := entries[filename]
+
+	// C'est un datumRequest
+	currentHashAsked, lenCurrentHashAsked = src.SendDatumRequest(connCommu, ActualPeer.Adresse, hash, ActualPeer.Key)
+	hashDirectory[lenHashDirectory] = currentHashAsked
+	lenHashDirectory += 1
+
+	if currentHashAsked[39] == utils.CHUNK || currentHashAsked[39] == utils.BIG {
+		node := GetFile(currentHashAsked, ActualPeer)
+		src.NodeToFic(ActualPeer, node, filename, true)
+
+	} else if currentHashAsked[39] == utils.DIRECTORY || currentHashAsked[39] == utils.BIGDIRECTORY {
+		currentDirectory += string(filename + "/")
+		currentNode, _ = src.SearchFromHash(currentNode, currentHashAsked, ActualPeer)
+
+		fmt.Println("currentNode.Content : ", currentNode.Content)
+
+		entries = make(map[string]([]byte))
+		GetEntries(currentHashAsked, entries, ActualPeer, currentNode)
+	}
+
+	http.Redirect(w, r, "/communication", http.StatusSeeOther)
 }
 
 func main() {
 	if !utils.InteractionTerminal {
-		http.HandleFunc("/name-get", nameGet)
-		http.HandleFunc("/subcribe-name", subscribeName)
-		http.HandleFunc("/share-files", uploadHandler)
-		http.HandleFunc("/StartExchange", choosePersonneToExchange)
+		http.HandleFunc("/name-get", NameGet)
+		http.HandleFunc("/subcribe-name", SubscribeName)
+		http.HandleFunc("/share-files", UploadFiles)
+		http.HandleFunc("/check-files", uploadHandler)
+		http.HandleFunc("/peersChoice", choosePersonneToExchange)
 		http.HandleFunc("/Handshake", handshakeHandler)
+		http.HandleFunc("/communication", communicationPeer)
+		http.HandleFunc("/send-request", communicationHandler)
 
+		http.Handle("/icons/", http.StripPrefix("/icons/", http.FileServer(http.Dir("interfaces/icons"))))
+		http.Handle("/css/", http.StripPrefix("/css/", http.FileServer(http.Dir("interfaces/css"))))
 		err := http.ListenAndServe(":8080", nil)
 		log.Fatal("ListenAndServe: ", err)
 	} else {
@@ -702,7 +923,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 			if find != -1 {
 
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
-					src.NodeToFic(peer, newnode, entryname)
+					src.NodeToFic(peer, newnode, entryname, true)
 
 				} else {
 					entries = make(map[string]([]byte))
@@ -721,7 +942,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 					fmt.Println("file enter :", entryname)
 					node := GetFile(tmp, peer)
 					parentNode.Childrens = append(parentNode.Childrens, node)
-					src.NodeToFic(peer, node, entryname)
+					src.NodeToFic(peer, node, entryname, true)
 				} else {
 
 					entries = make(map[string]([]byte))

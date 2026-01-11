@@ -64,7 +64,7 @@ type Peer struct {
 	Intermediary   bool
 	sendHelloRq    bool
 	receiveHelloRq bool
-	Root           Node
+	Root           *Node
 	Chat           []string
 }
 
@@ -87,7 +87,6 @@ Liste des extensions disponibles :
   - Possibilité de faire l'intermédiaire de la traversé de NAT
 */
 
-// *** revoir si c'est la bonne manière de remplir le champs pour Hello
 const Nbr_extensions = (1 << 1) | (1 << 2)
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
@@ -98,7 +97,7 @@ const RTTseuil int = 30
 var Server *Peer = nil
 var AddrServeur net.Addr = nil
 var Username string
-var Root *Node
+var Root *Node = nil
 
 var MuPeerC sync.Mutex
 var PeersConnected map[string]Peer = make(map[string]Peer)
@@ -117,4 +116,4 @@ const TestTree = false
 const ThreadDebug = false
 const DebugGlobal = false
 
-const InteractionTerminal = true
+const InteractionTerminal = false

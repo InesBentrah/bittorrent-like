@@ -1,0 +1,79 @@
+.icon {
+    width: 32px;
+    height: 32px;
+    vertical-align: middle;
+    margin-right: 8px;
+}
+
+body{
+    font-family: Arial, sans-serif;
+    background-color: beige;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+.container, .tree, .chat {
+    background-color: #fff;
+    padding: 2em 3em;
+    border-radius: 10px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    text-align: center;
+    overflow: hidden;
+}
+
+.container {
+    flex-direction: row;
+    overflow: hidden;
+    display: flex;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+.tree {
+    margin-left: 20px;
+    overflow-y: auto;
+    overflow-x: hidden;
+
+}
+
+.messages {
+    flex: 1;
+    overflow-y: auto;
+    background: white;
+    padding: 8px; 
+    border: 1px solid beige;
+    overflow-x: hidden;
+}
+
+.chat-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+input[type="submit"] {
+    padding: 0.5em 1em;
+    border: none;
+    border-radius: 5px;
+    background-color: #007bff;
+    color: #fff;
+    cursor: pointer;
+}
+
+.buttons {
+    width: auto;
+    display: inline-block;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.indent {
+    margin-left: 20px;
+}
+
+input[type="submit"]:hover {
+    background-color: #0056b3;
+}
