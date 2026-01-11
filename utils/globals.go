@@ -117,7 +117,7 @@ var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
 var OkHelloRequestServer chan bool = make(chan bool)
-var ChanHelloRequest chan Datagramme = make(chan Datagramme, 1000)
+var MuH sync.Mutex
 var HelloRpMap map[string]chan *Datagramme = make(map[string]chan *Datagramme)
 var MuFS sync.Mutex
 

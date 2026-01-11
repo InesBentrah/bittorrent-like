@@ -298,6 +298,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				}
 			} else {
 
+				start := time.Now()
 				tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), hash, peer.Key)
 				if len(tmp) == 0 {
 					fmt.Println("Echec de la recupération de la réponse....")
@@ -306,8 +307,11 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
 					fmt.Println("file enter :", entryname)
 					node := GetFile(tmp, peer)
+					end := time.Now()
+					log.Println("time to have file ", entryname, ": ", end.Sub(start).Seconds())
 					parentNode.Childrens = append(parentNode.Childrens, node)
 					src.NodeToFic(peer, node, entryname)
+
 				} else {
 
 					entries = make(map[string]([]byte))
