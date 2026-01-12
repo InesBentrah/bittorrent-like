@@ -68,11 +68,10 @@ type Peer struct {
 }
 
 type RequestS struct {
-	GetRq  func() []byte
-	Rq     []byte
-	WaitRp chan *Reply
-	Rp     *Reply
-	RTT    int
+	GetRq func() []byte
+	Rq    []byte
+	Rp    *Reply
+	RTT   int
 }
 
 type Reply struct {
@@ -83,6 +82,8 @@ type Reply struct {
 }
 
 type SlidingW struct {
+	Mu            sync.Mutex
+	FenetreSended map[string]chan *Reply
 	BufferToSend  chan *RequestS
 	BufferReceive chan *Datagramme
 }

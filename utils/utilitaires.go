@@ -8,22 +8,27 @@ import (
 	"io"
 	"log"
 	"os"
+	"sync"
 
 	"time"
 )
 
 /* *** Peers, Mutex, file's manipulation and ID request *** */
 
-var ISN uint32 = 0
+var iSN uint32 = 0
+var mu sync.Mutex
 
 func GenereNewID() []byte {
-	if ISN == 0 {
+	mu.Lock()
+	defer mu.Unlock()
+	if iSN == 0 {
 		i := make([]byte, 4)
 		rand.Read(i)
-		ISN = binary.BigEndian.Uint32(i)
+		iSN = binary.BigEndian.Uint32(i)
 	}
 	id := make([]byte, 4)
-	binary.BigEndian.PutUint32(id, ISN+1)
+	iSN++
+	binary.BigEndian.PutUint32(id, iSN)
 
 	return id
 }
