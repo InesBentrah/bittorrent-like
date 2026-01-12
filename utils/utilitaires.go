@@ -3,6 +3,7 @@ package utils
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"log"
@@ -13,9 +14,17 @@ import (
 
 /* *** Peers, Mutex, file's manipulation and ID request *** */
 
+var ISN uint32 = 0
+
 func GenereNewID() []byte {
+	if ISN == 0 {
+		i := make([]byte, 4)
+		rand.Read(i)
+		ISN = binary.BigEndian.Uint32(i)
+	}
 	id := make([]byte, 4)
-	rand.Read(id)
+	binary.BigEndian.PutUint32(id, ISN+1)
+
 	return id
 }
 

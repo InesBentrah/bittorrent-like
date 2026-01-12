@@ -279,11 +279,14 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			case <-time.After(time.Duration(RTT) * time.Second):
 				if RTT >= Seuil {
 					log.Println("Reach RTT seuil retransmission failed")
-					muCount.Lock()
-					countSendRequest--
-					count := countSendRequest
-					muCount.Unlock()
-					log.Println("apres rp , count:", count)
+					if utils.DebugGlobal {
+						muCount.Lock()
+						countSendRequest--
+						count := countSendRequest
+						muCount.Unlock()
+						log.Println("apres rp , count:", count)
+					}
+
 					return nil, -1
 				} else {
 					RTT = RTT * 2
@@ -596,6 +599,10 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 				Adresse:      senderAddr,
 				Intermediary: true,
 				ExpireTime:   time.Now().Add(5 * time.Minute),
+				Slidingw: &utils.SlidingW{
+					BufferToSend:  make(chan *utils.RequestS, 5000),
+					BufferReceive: make(chan *utils.Datagramme, 5000),
+				},
 			}
 		utils.AddPeerConnected(newPeer)
 
@@ -1027,12 +1034,8 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		utils.AddPeerConnected(newPeer)
 		go KeepAlive(conn, peerAddr)
 		go ThreadWrite(conn, newPeer)
-
-		peer, ok = utils.GetPeer(peerAddr)
-
 	} else {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
-		utils.AddPeerConnected(peer)
 	}
 
 	return true, peerAddr
@@ -1203,7 +1206,6 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 					FenetreSended[key] = rq
 					FenetreSended2[key] = Stop
 					mu.Unlock()
-
 					stop = Stop
 				}
 				go func(msg *utils.RequestS, stopt chan bool) {
@@ -1235,7 +1237,6 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 						Data:    rp.Data,
 						Timeout: false,
 					}:
-
 					default:
 						log.Println("can't send rp")
 					}
@@ -1267,9 +1268,14 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 			case rq := <-timeout:
 				if rq.RTT >= utils.RTTseuil {
 					key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
-					rq.WaitRp <- &utils.Reply{
+					select {
+					case rq.WaitRp <- &utils.Reply{
 						Timeout: true,
+					}:
+					default:
+
 					}
+
 					mu.Lock()
 					delete(FenetreSended, key)
 					delete(FenetreSended2, key)
