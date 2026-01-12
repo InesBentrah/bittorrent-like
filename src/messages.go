@@ -344,7 +344,10 @@ func SendRootRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.Pu
 }
 
 func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPublicKey *ecdsa.PublicKey) ([]byte, int) {
-	log.Println("*** SendDatumRequest ***")
+	if utils.DebugGlobal {
+		log.Println("*** SendDatumRequest ***")
+
+	}
 
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
@@ -371,7 +374,9 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPubli
 }
 
 func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *ecdsa.PrivateKey) []byte {
-	log.Println("*** SendNatTraversalRequest ***")
+	if utils.DebugGlobal {
+		log.Println("*** SendNatTraversalRequest ***")
+	}
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == 128
@@ -569,7 +574,9 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 }
 
 func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey *ecdsa.PrivateKey) int {
-	fmt.Println("*** SendRootReply ***")
+	if utils.DebugGlobal {
+		fmt.Println("*** SendRootReply ***")
+	}
 
 	fmt.Println("(Root Reply) SenderAddr : ", senderAddr.String())
 	if senderAddr == nil {
@@ -599,7 +606,9 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 }
 
 func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte, privateKey *ecdsa.PrivateKey) int {
-	fmt.Println("*** SendDatumReply ***")
+	if utils.DebugGlobal {
+		fmt.Println("*** SendDatumReply ***")
+	}
 	//var reponse string
 
 	var DatumReply []byte
