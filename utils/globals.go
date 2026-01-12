@@ -36,6 +36,12 @@ const (
 	SecretRequest        = 6
 	SecretReply          = 134
 	ChatRequest          = 7
+	ChannelCreation      = 8
+	ChannelExpulsion     = 9
+	ChannelMessage       = 10
+	ChannelFile          = 11
+	ChannelJoin          = 135
+	ChannelLeave         = 136
 )
 
 type Node struct {
@@ -53,6 +59,13 @@ type NodeWithDepth struct {
 type Directory struct {
 	name     []string
 	Children []*Node
+}
+
+type Channel struct {
+	Name    string
+	Creator []string
+	Peers   []*Peer
+	Chat    []string
 }
 
 type Peer struct {
@@ -102,6 +115,7 @@ var Root *Node = nil
 var MuPeerC sync.Mutex
 var PeersConnected map[string]Peer = make(map[string]Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
+var Channels []*Channel = nil
 
 var OkHelloRequestServer chan bool = make(chan bool)
 

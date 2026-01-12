@@ -1,0 +1,38 @@
+body{
+    font-family: Arial, sans-serif;
+    background-color: beige;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+.forms, .chat, .peers, .shared-root {
+    background-color: #fff;
+    padding: 2em 3em;
+    border-radius: 10px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    text-align: center;
+    overflow: hidden;
+}
+
+.forms{
+    flex-direction: row;
+    overflow: hidden;
+    display: flex;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+input[type="submit"] {
+    padding: 0.5em 1em;
+    border: none;
+    border-radius: 5px;
+    background-color: #007bff;
+    color: #fff;
+    cursor: pointer;
+}
+
+input[type="submit"]:hover {
+    background-color: #0056b3;
+}

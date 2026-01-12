@@ -39,18 +39,28 @@ func FindPeer(peerAddr string) *Peer {
 	return nil
 }
 
-func AddPeerConnected(newpeer Peer) {
+func FindPeerByName(peerName string) *Peer {
+	for _, peer := range PeersConnected {
+		if peer.Name == peerName {
+			return &peer
+		}
+	}
+
+	return nil
+}
+
+func AddPeerConnected(newpeer *Peer) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
-	PeersConnected[newpeer.Adresse] = newpeer
+	PeersConnected[newpeer.Adresse] = *newpeer
 	NameAddrConnect[newpeer.Name] = newpeer.Adresse
 }
 
-func GetPeer(addr string) (Peer, bool) {
+func GetPeer(addr string) (*Peer, bool) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
 	value, ok := PeersConnected[addr]
-	return value, ok
+	return &value, ok
 }
 
 func GetPeerAddr(peername string) (string, bool) {
@@ -165,4 +175,87 @@ func GetHashOfNode(node Node) []byte {
 	data := append([]byte{byte(node.Type)}, node.Content...)
 	res := sha256.Sum256(data)
 	return res[:]
+}
+
+func PeerIsInChannel(name string, peerName string, addrs []string) int {
+	for _, channel := range Channels {
+		for i, p := range channel.Peers {
+			if p.Name == peerName && ContainsSlice([]string{p.Adresse}, addrs) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func AddPeerToChannel(name string, peer *Peer, addrs []string) {
+	for _, channel := range Channels {
+		if channel.Name == name {
+			isIn := PeerIsInChannel(name, peer.Name, addrs)
+
+			if isIn != -1 {
+				channel.Peers = append(channel.Peers, peer)
+			}
+
+			return
+		}
+	}
+	fmt.Println("Channel not found!!!!")
+}
+
+func RemovePeerToChannel(name string, peer *Peer, addrs []string) {
+	for _, channel := range Channels {
+		if channel.Name == name {
+			indexPeer := PeerIsInChannel(name, peer.Name, addrs)
+
+			if indexPeer != -1 {
+				channel.Peers = append(channel.Peers[:indexPeer], channel.Peers[indexPeer+1:]...)
+			}
+
+			return
+		}
+	}
+	fmt.Println("Channel not found!!!!")
+}
+
+func FindChannelByName(name string) *Channel {
+	for _, channel := range Channels {
+		if channel.Name == name {
+			return channel
+		}
+	}
+
+	return nil
+}
+
+func ContainsSlice(tab1, tab2 []string) bool {
+	x := len(tab1)
+	if len(tab2) > x {
+		x = len(tab2)
+	}
+
+	set := make(map[string]struct{}, x)
+
+	if x == len(tab1) {
+		for _, y := range tab1 {
+			set[y] = struct{}{}
+		}
+		for _, y := range tab2 {
+			if _, ok := set[y]; !ok {
+				return false
+			}
+		}
+
+	} else {
+		for _, y := range tab2 {
+			set[y] = struct{}{}
+		}
+		for _, y := range tab1 {
+			if _, ok := set[y]; !ok {
+				return false
+			}
+		}
+	}
+
+	return true
 }

@@ -8,13 +8,14 @@ body {
     margin: 0;
 }
 
-.form-container {
+.form-container-channel, .form-container-peers {
     background-color: #fff;
     padding: 2em 3em;
     border-radius: 10px;
     box-shadow: 0 4px 10px rgba(0,0,0,0.1);
     text-align: center;
     min-width: 320px;
+    margin-bottom: 20px;
 }
 
 label {

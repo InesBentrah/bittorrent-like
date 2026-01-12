@@ -155,6 +155,24 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 			return nil, -1
 
+		case utils.ChannelCreation, utils.ChannelJoin, utils.ChannelLeave, utils.ChannelExpulsion:
+			fmt.Println("==>> Reception d'un ChannelCreation / ChannelJoin / ChannelLeave / ChannelExpulsion")
+			if !(utils.VerifySignature(buffer[7+length:], destPublicKey, buffer[:7+length])) {
+				if utils.DebugGlobal {
+					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+				}
+				SendErrorReply(conn, destAddr, idReply, "bad Signature")
+			}
+
+			nameChannel := string(buffer[7 : 7+length])
+			peer := utils.FindPeer(destAddr.String())
+			if utils.PeerIsInChannel(nameChannel, peer.Name, []string{peer.Adresse}) == -1 {
+				fmt.Println("Peer isn't even in the channel ??!?")
+				return nil, -1
+			}
+
+			return buffer, len(buffer)
+
 		default:
 			log.Println("==>> Reception d'un TypeMsg unknown")
 			SendErrorReply(conn, destAddr, idReply, "TypeMsg unknown")
@@ -367,6 +385,12 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 
 			return SendChatMsgReply(conn, senderAddr, id, data)
 		}
+	case utils.ChannelCreation, utils.ChannelJoin, utils.ChannelLeave, utils.ChannelExpulsion:
+		if !okConnect {
+			return int(typemsg)
+		} else {
+			return SendChannelReply(conn, id, data, senderAddr, privateKey)
+		}
 	default:
 		SendErrorReply(conn, senderAddr, id, "Message type unknown")
 		return int(typemsg)
@@ -441,7 +465,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 			Intermediary: true,
 			ExpireTime:   time.Now().Add(5 * time.Minute),
 		}
-	utils.AddPeerConnected(newPeer)
+	utils.AddPeerConnected(&newPeer)
 
 	return 1
 }
@@ -657,7 +681,15 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 
 	id := utils.GenereNewID()
 	peer := utils.FindPeer(destAddr)
-	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, privateKey)
+	buf := make([]byte, len(message)+len(utils.Username)+3)
+	copy(buf, append([]byte(utils.Username+" : "), message...))
+
+	if peer.CryptoKey == nil {
+		fmt.Println("CryptoKey nul...Impossible de continuer")
+		return nil
+	}
+
+	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, false, privateKey, utils.CryptoKeys.PublicKeyCrypto)
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
@@ -669,6 +701,15 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 	// à la fin de l'appel de sendRequest on considère que le request est terminé .
 	// liberer l'espace
 	<-OkSend
+
+	if len(peer.Chat) <= 59 {
+		peer.Chat = append(peer.Chat, message)
+		utils.AddPeerConnected(peer)
+	} else {
+		peer.Chat = append(peer.Chat[1:], message)
+		utils.AddPeerConnected(peer)
+	}
+
 	return data
 
 	/*
@@ -682,6 +723,228 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 
 	*/
 
+}
+
+func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.PrivateKey) []byte {
+	if utils.DebugGlobal {
+		fmt.Println("*** CreateChannelRequest ***")
+	}
+
+	id := utils.GenereNewID()
+	rq := utils.GetChannel(binary.BigEndian.Uint32(id), false, true, channelName, utils.Username, privateKey)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	channel := utils.FindChannelByName(channelName)
+	data := []byte{}
+	for i := 0; i < len(channel.Peers); i += 1 {
+		netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse)
+		if err != nil {
+			fmt.Println("Problème lors de la creation de la socket")
+			return nil
+		}
+
+		OkSend <- true
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		<-OkSend
+	}
+
+	return data
+}
+
+func SendExpulsionChannel(conn *net.UDPConn, channelName string, peerExpulsed string, privateKey *ecdsa.PrivateKey) []byte {
+
+	id := utils.GenereNewID()
+	rq := utils.GetChannel(binary.BigEndian.Uint32(id), false, false, channelName, peerExpulsed, privateKey)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	channel := utils.FindChannelByName(channelName)
+	data := []byte{}
+	for i := 0; i < len(channel.Peers); i += 1 {
+		netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse)
+		if err != nil {
+			fmt.Println("Problème lors de la creation de la socket")
+			return nil
+		}
+		OkSend <- true
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		<-OkSend
+	}
+
+	return data
+}
+
+func SendJoinChannel(conn *net.UDPConn, channelName string, peerAdded string, privateKey *ecdsa.PrivateKey) []byte {
+	if utils.DebugGlobal {
+		fmt.Println("*** JoinChannelRequest ***")
+	}
+
+	id := utils.GenereNewID()
+	rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, true, channelName, peerAdded, privateKey)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	channel := utils.FindChannelByName(channelName)
+	data := []byte{}
+	for i := 0; i < len(channel.Peers); i += 1 {
+		netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse)
+		if err != nil {
+			fmt.Println("Problème lors de la creation de la socket")
+			return nil
+		}
+		OkSend <- true
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		<-OkSend
+	}
+
+	return data
+}
+
+func SendExitChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.PrivateKey) []byte {
+	if utils.DebugGlobal {
+		fmt.Println("*** ExitChannelRequest ***")
+	}
+
+	id := utils.GenereNewID()
+	rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, false, channelName, utils.Username, privateKey)
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	channel := utils.FindChannelByName(channelName)
+	data := []byte{}
+	for i := 0; i < len(channel.Peers); i += 1 {
+		netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse)
+		if err != nil {
+			fmt.Println("Problème lors de la creation de la socket")
+			return nil
+		}
+		OkSend <- true
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		<-OkSend
+	}
+
+	return data
+}
+
+func SendMessageChannel(conn *net.UDPConn, channelName string, message string, privateKey *ecdsa.PrivateKey) []byte {
+	if utils.DebugGlobal {
+		fmt.Println("*** ExitChannelRequest ***")
+	}
+
+	id := utils.GenereNewID()
+	buf := make([]byte, len(message)+len(utils.Username)+3)
+	copy(buf, append([]byte(utils.Username+" : "), message...))
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	channel := utils.FindChannelByName(channelName)
+	data := []byte{}
+	for i := 0; i < len(channel.Peers); i += 1 {
+		netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse)
+		if err != nil {
+			fmt.Println("Problème lors de la creation de la socket")
+			return nil
+		}
+
+		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), channel.Peers[i].CryptoKey, true, privateKey, utils.CryptoKeys.PublicKeyCrypto)
+
+		OkSend <- true
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		<-OkSend
+	}
+
+	if len(channel.Chat) <= 79 {
+		channel.Chat = append(channel.Chat, message)
+	} else {
+		channel.Chat = append(channel.Chat[1:], message)
+	}
+
+	return data
+}
+
+func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, privateKey *ecdsa.PrivateKey, senderAddr *net.UDPAddr) int {
+	fmt.Println("*** SendDatumReply ***")
+
+	peer := utils.FindPeer(senderAddr.String())
+
+	if peer == nil {
+		fmt.Println("Peer non trouve...")
+		return -1
+	}
+
+	node, ty := SearchFromHash(utils.Root, data[7:39], peer)
+
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	var DatumReply []byte
+	if ty == -1 {
+		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, *node, nil, nil), privateKey)
+		fmt.Println("Hash unknown !!!")
+	} else {
+		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
+	}
+
+	channel := utils.FindChannelByName(channelName)
+
+	for i := 0; i < len(channel.Peers); i += 1 {
+		netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse)
+		if err != nil {
+			fmt.Println("Problème lors de la creation de la socket")
+			return -1
+		}
+
+		OkSend <- true
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, DatumReply)
+		<-OkSend
+	}
+	return 0
+}
+
+func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
+	if utils.DebugGlobal {
+		fmt.Println("*** ChannelReply ***")
+	}
+
+	nameChannel := string(data[7 : len(data)-64])
+	peer := utils.FindPeer(destAddr.String())
+	if utils.PeerIsInChannel(nameChannel, peer.Name, []string{peer.Adresse}) == -1 {
+		fmt.Println("Peer isn't even in the channel ??!?")
+		return -1
+	}
+
+	switch data[4] {
+	case utils.ChannelCreation:
+		newChannel := &utils.Channel{
+			Name:    nameChannel,
+			Creator: GetPeerAdresses(peer.Name),
+			Peers:   []*utils.Peer{peer},
+			Chat:    []string{},
+		}
+
+		utils.Channels = append(utils.Channels, newChannel)
+
+	case utils.ChannelJoin:
+		utils.AddPeerToChannel(string(data[7:len(data)-64]), peer, []string{peer.Adresse})
+
+	case utils.ChannelLeave, utils.ChannelExpulsion:
+		utils.RemovePeerToChannel(string(data[7:len(data)-64]), peer, []string{peer.Adresse})
+	case utils.ChannelMessage, utils.ChannelFile:
+		break
+	default:
+		fmt.Println("BIG ERREUR !!!")
+		return -1
+	}
+
+	SendPingReply(conn, destAddr, id)
+	return 0
 }
 
 func KeepAlive(conn *net.UDPConn, destAddr string) {
