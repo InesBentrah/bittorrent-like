@@ -1113,7 +1113,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 			log.Println("peer : ", peer.Name, "/", peer.Adresse, "has disconnected")
 			break
 		}
-		if count < int(CWND) {
+		if count+threadcount < int(CWND) {
 			for {
 				select {
 				case rq := <-peer.Slidingw.BufferToSend:
@@ -1125,15 +1125,18 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 				}
 				if count == 0 && threadcount == 0 {
 					time.Sleep(200 * time.Millisecond)
-					//log.Println("sleep")
+
 				} else {
 					break
 				}
 			}
 
 		} else {
-			count = int(CWND)
+			if count >= int(CWND) {
+				count = int(CWND)
+			}
 		}
+		//log.Println("receive rq , len(tab):", len(TabToSend), "count:", count, "thread counr ", threadcount)
 
 		for _, rq := range TabToSend[:count] {
 			threadcount++
@@ -1179,8 +1182,6 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 			Seuil = Seuil / 2
 			CWND = utils.MSS
 			threadcount--
-
-		default:
 
 		}
 
