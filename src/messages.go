@@ -1106,6 +1106,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 
 	countACKS := 0
 	threadcount := 0
+	threadGlobal := 0
 	for {
 		count := len(TabToSend)
 		_, ok := utils.GetPeer(peer.Adresse.String())
@@ -1123,7 +1124,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 					continue
 				default:
 				}
-				if count == 0 && threadcount == 0 {
+				if count == 0 && threadGlobal == 0 {
 					time.Sleep(200 * time.Millisecond)
 
 				} else {
@@ -1140,6 +1141,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 
 		for _, rq := range TabToSend[:count] {
 			threadcount++
+			threadGlobal++
 			go func(msg *utils.RequestS) {
 				doRequest(msg, timeout, peer, FenetreSended, FenetreSended2, &mu, conn)
 			}(rq)
@@ -1176,12 +1178,14 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 			}
 			// on a recu un rp , du coups la place est libre
 			threadcount--
+			threadGlobal--
 
 		case rq := <-timeout:
 			TabToSend = append(TabToSend, rq)
 			Seuil = Seuil / 2
 			CWND = utils.MSS
-			threadcount--
+			threadcount = 0
+			threadGlobal--
 
 		}
 
