@@ -44,6 +44,7 @@ func GuiTerminal() {
 	utils.ConnCommu = conn
 
 	go src.ThreadListener(conn)
+	go src.ThreadHandlerRequest(conn)
 
 	//Hanshake avec le serveur
 	ok, peerAddr := src.HandShake(utils.ServerName, conn)
@@ -266,6 +267,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 		}
 		if entryname == "q" {
 			fmt.Println("deconnection with", peer.Name)
+			utils.RemovePeerConnected(peer.Name)
 			return 0
 		}
 		if !ok {

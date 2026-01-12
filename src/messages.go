@@ -40,9 +40,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		}
 
 		peer.Slidingw.BufferToSend <- Rq
-		fmt.Println("SendRequest AVANT <-chanRp")
+		log.Println("SendRequest AVANT <-chanRp")
 		rp := <-ChanRp
-		fmt.Println("SendRequest APREs <-chanRp")
+		log.Println("SendRequest APREs <-chanRp")
 		if rp.Timeout || rp.Err != nil {
 			log.Println("timeout ?", rp.Timeout, rp.Err)
 			return nil, -1
@@ -69,7 +69,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		switch typemsg {
 		// if HelloReply
 		case utils.HelloReply:
-			fmt.Println("==>> Reception d'un HelloReply")
+			if utils.DebugGlobal {
+				fmt.Println("==>> Reception d'un HelloReply")
+
+			}
 			// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
 			if len(buffer) != (7+int(length)+64) || length <= 4 {
 				return nil, -1
@@ -84,9 +87,13 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return buffer, len(buffer)
 
 		case utils.RootReply:
-			fmt.Println("==>> Reception d'un RootReply ")
+			if utils.DebugGlobal {
+				fmt.Println("==>> Reception d'un RootReply ")
+
+			}
 			// il faut qu'il nous retourne une string de 32 byte
 			if len(buffer) != (7+int(length)+64) || length != 32 {
+				log.Println("taille non comforme")
 				return nil, -1
 			}
 			signature := buffer[7+length:]
@@ -100,7 +107,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return buffer, len(buffer)
 
 		case utils.NoDataReply:
-			fmt.Println("==>> NoDataReply")
+			if utils.DebugGlobal {
+				fmt.Println("==>> NoDataReply")
+
+			}
 
 			if utils.DebugGlobal {
 				fmt.Println(" SendRequest : id recu", idReply)
@@ -125,11 +135,16 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 		//PingReply
 		case utils.PingReply:
-			log.Println("==>> Reception d'un PingReply ")
+			if utils.DebugGlobal {
+				log.Println("==>> Reception d'un PingReply ")
+			}
 			return buffer, len(buffer)
 
 		case utils.DataReply:
-			log.Println("==>> Reception d'un DataReply")
+			if utils.DebugGlobal {
+				log.Println("==>> Reception d'un DataReply")
+
+			}
 			if utils.DebugGlobal {
 				log.Println("len(buffer)", len(buffer), "length donné ", length)
 
@@ -193,18 +208,19 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		}
 
 	} else if request[4] == utils.HelloRequest || request[4] == utils.PingRequest {
-		fmt.Println("dans la partie SENDRequest helloRequest ")
 		RTT := utils.RTTi
 		Seuil := utils.RTTseuil
 
+		log.Println("dans le HelloReque")
 		for {
 			request = getrequest()
 			key := fmt.Sprintf("%d:%s", binary.BigEndian.Uint32(request[0:4]), destAddr.String())
 			ChanRp := make(chan *utils.Datagramme)
-			utils.MuH.Lock()
-			utils.HelloRpMap[key] = ChanRp
-			utils.MuH.Unlock()
+			utils.MuFS.Lock()
+			utils.FenetreSendedGlobal[key] = ChanRp
+			utils.MuFS.Unlock()
 
+			//l'envoi
 			n, err := conn.WriteTo(request, destAddr)
 			if err != nil {
 				log.Println(err)
@@ -464,44 +480,14 @@ func SendPingReply(conn *net.UDPConn, senderAddr net.Addr, id uint32) int {
 		log.Println("*** SendPingReply ***")
 	}
 	pingreply := utils.GetPing(id, true)
-
-	ChanRp := make(chan *utils.Reply)
-	peer, ok := utils.GetPeer(senderAddr.String())
-	if ok {
-		rq := &utils.RequestS{
-			GetRq:  nil,
-			Rq:     nil,
-			WaitRp: ChanRp,
-			Rp: &utils.Reply{
-				Data:    pingreply,
-				Timeout: false,
-				N:       0,
-				Err:     nil,
-			},
-		}
-
-		peer.Slidingw.BufferToSend <- rq
-		rp := <-ChanRp
-		if rp.Err != nil || rp.Timeout {
-			log.Println(rp.Err)
-			return -1
-		}
-		if utils.DebugGlobal {
-			log.Println(" WriteTo len ", rp.N)
-		}
-
-	} else {
-		n, err := conn.WriteTo(pingreply, senderAddr)
-		if err != nil {
-			log.Println(err)
-			return -1
-		}
-		if utils.DebugGlobal {
-			fmt.Println("pingReply : ", n)
-		}
-
+	n, err := conn.WriteTo(pingreply, senderAddr)
+	if err != nil {
+		log.Println(err)
+		return -1
 	}
-
+	if utils.DebugGlobal {
+		log.Println(" WriteTo len ", n)
+	}
 	return 0
 }
 
@@ -541,9 +527,23 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "signature not match")
 		return -1
 	}
-	_, okConnect := utils.GetPeer(senderAddr.String())
 
-	if string(sendername) != utils.ServerName && !okConnect {
+	HelloReply := utils.GetHello(id, true, utils.Username, privateKey)
+	n, err := conn.WriteTo(HelloReply, senderAddr)
+	if err != nil {
+		log.Println(err)
+		return -1
+	}
+
+	if string(sendername) == utils.ServerName && fisrtHandshake {
+		utils.OkHelloRequestServer <- true
+
+	}
+
+	if utils.DebugGlobal {
+		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
+	}
+	if string(sendername) != utils.ServerName {
 		newPeer :=
 			&utils.Peer{
 				Name:         string(sendername),
@@ -551,60 +551,9 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 				Adresse:      senderAddr,
 				Intermediary: true,
 				ExpireTime:   time.Now().Add(5 * time.Minute),
-				Slidingw: &utils.SlidingW{
-					BufferToSend:  make(chan *utils.RequestS, 5000),
-					BufferReceive: make(chan *utils.Datagramme, 5000),
-					BufferRp:      make(chan *utils.Datagramme, 5000),
-				},
 			}
-		go ThreadWrite(conn, newPeer)
-		go ThreadHandlerRequest(conn, newPeer)
 		utils.AddPeerConnected(newPeer)
 
-	}
-
-	rpdata := utils.GetHello(id, true, utils.Username, privateKey)
-	rp := &utils.Reply{
-		Data: rpdata,
-	}
-
-	ChanRp := make(chan *utils.Reply)
-	peer, ok := utils.GetPeer(senderAddr.String())
-	if ok {
-
-		rq := &utils.RequestS{
-			GetRq:  nil,
-			Rq:     nil,
-			WaitRp: ChanRp,
-			Rp:     rp,
-		}
-
-		peer.Slidingw.BufferToSend <- rq
-		rp = <-ChanRp
-		if rp.Err != nil || rp.Timeout {
-			log.Println(rp.Err)
-			return -1
-		}
-
-	} else {
-		rpdata := utils.GetHello(id, true, utils.Username, privateKey)
-
-		if string(sendername) == utils.ServerName && fisrtHandshake {
-			n, err := conn.WriteTo(rpdata, senderAddr)
-			if err != nil {
-				log.Println(err)
-				return -1
-			}
-			if utils.DebugGlobal {
-				log.Println("SendHelloReply:", n)
-			}
-			utils.OkHelloRequestServer <- true
-
-		}
-	}
-
-	if utils.DebugGlobal {
-		log.Println("HandleRequest HELLOREPLY len(msg) send", rp.N)
 	}
 
 	return 1
@@ -623,32 +572,21 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 	if utils.DebugGlobal {
 		fmt.Println("hash to reply", hash)
 	}
-	rpdata := utils.GetRoot(id, true, hash)
-	rp := &utils.Reply{
-		Data: rpdata,
-	}
-
-	ChanRp := make(chan *utils.Reply)
-	peer, _ := utils.GetPeer(senderAddr.String())
-	rq := &utils.RequestS{
-		GetRq:  nil,
-		Rq:     nil,
-		WaitRp: ChanRp,
-		Rp:     rp,
-	}
-
-	peer.Slidingw.BufferToSend <- rq
-	rp = <-ChanRp
-	if rp.Err != nil || rp.Timeout {
-		log.Println(rp.Err)
-		return -1
-	}
+	rootReply := utils.GetRoot(id, true, hash)
 
 	if utils.DebugGlobal {
-		log.Println("HandleRequest ROOTREPLY len(msg) send ", rp.N)
+		fmt.Println("Hash envoyé : ", utils.GetHashOfNode(*utils.Root))
+	}
+	n, err := conn.WriteTo(utils.SignMessage(rootReply, privateKey), senderAddr)
+	if err != nil {
+		fmt.Println("Erreur lors de l'envoie du write :", err)
+		return -1
+	}
+	if utils.DebugGlobal {
+		log.Println("HandleRequest ROOTREPLY len(msg) send ", n)
 	}
 
-	return rp.N
+	return n
 }
 
 func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte, privateKey *ecdsa.PrivateKey) int {
@@ -698,25 +636,15 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		}
 	}
 
-	rp := &utils.Reply{
-		Data: DatumReply,
+	n, err := conn.WriteTo(DatumReply, senderAddr)
+	if utils.DebugGlobal {
+		log.Println("HandleRequest DATUMREPLY len(msg) send", n)
 	}
-
-	ChanRp := make(chan *utils.Reply)
-	rq := &utils.RequestS{
-		GetRq:  nil,
-		Rq:     nil,
-		WaitRp: ChanRp,
-		Rp:     rp,
-	}
-
-	peer.Slidingw.BufferToSend <- rq
-	rp = <-ChanRp
-	if rp.Err != nil || rp.Timeout {
-		log.Println(rp.Err)
+	if err != nil {
+		log.Println(err)
 		return -1
 	}
-	return rp.N
+	return n
 }
 
 func SendErrorReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, msg string) int {
@@ -724,28 +652,17 @@ func SendErrorReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, msg strin
 		fmt.Println("*** SendErrorReply ***")
 	}
 	ErrorReply := utils.GetError(id, msg)
-	peer, _ := utils.GetPeer(senderAddr.String())
-
-	rp := &utils.Reply{
-		Data: ErrorReply,
-	}
-
-	ChanRp := make(chan *utils.Reply)
-	rq := &utils.RequestS{
-		GetRq:  nil,
-		Rq:     nil,
-		WaitRp: ChanRp,
-		Rp:     rp,
-	}
-
-	peer.Slidingw.BufferToSend <- rq
-	rp = <-ChanRp
-	if rp.Err != nil || rp.Timeout {
-		log.Println(rp.Err)
+	n, err := conn.WriteTo(ErrorReply, senderAddr)
+	if err != nil {
+		log.Println(err)
 		return -1
+	} else {
+		log.Println(n, "octets send :Error Message")
 	}
-
-	return rp.N
+	if utils.DebugGlobal {
+		log.Println("HandleRequest :ErrorReply n send ", n)
+	}
+	return n
 }
 
 func SendChatMsgReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte) int {
@@ -778,6 +695,7 @@ func SendChatMsgReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []
 		peer.Chat = append(peer.Chat, msgRecv)
 	}
 
+	utils.AddPeerConnected(peer)
 	return SendPingReply(conn, senderAddr, id)
 
 }
@@ -830,11 +748,7 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		peerAddrPort := data[7+(length-2) : 7+length]
 		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
 		peerAddr := fmt.Sprintf("[%s]:%s", ipv6.String(), peerAddrPortStr)
-		peerAddrUDP, err := net.ResolveUDPAddr("udp", peerAddr)
-		if err != nil {
-			log.Println(err, "SendNatTraversalIntermediary")
-			return nil
-		}
+		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
 
 		getRequest := func() []byte {
 
@@ -852,7 +766,6 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		return res
 
 	} else {
-		log.Println("not ipv4 not ipv8")
 		return nil
 	}
 
@@ -915,26 +828,13 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)
 
-	rp := &utils.Reply{
-		Data: secretReply,
-	}
-
-	ChanRp := make(chan *utils.Reply)
-	rq := &utils.RequestS{
-		GetRq:  nil,
-		Rq:     nil,
-		WaitRp: ChanRp,
-		Rp:     rp,
-	}
-	peer.Slidingw.BufferToSend <- rq
-
-	rp = <-ChanRp
-	if rp.Err != nil {
-		log.Println(rp.Err)
+	n, err := conn.WriteTo(secretReply, senderAddr)
+	if err != nil {
+		fmt.Println("Error while trying to send secret reply : ", err)
 		return -1
 	}
-	return rp.N
 
+	return n
 }
 
 func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey *ecdsa.PrivateKey) []byte {
@@ -968,6 +868,12 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 	}
 
 	for {
+		_, ok := utils.GetPeer(destAddr)
+		if !ok {
+			log.Println("disconnected to", destAddr)
+			break
+
+		}
 
 		if SendPingRequest(conn, destAddr) != nil {
 			if utils.DebugGlobal {
@@ -1067,13 +973,11 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			Slidingw: &utils.SlidingW{
 				BufferToSend:  make(chan *utils.RequestS, 5000),
 				BufferReceive: make(chan *utils.Datagramme, 5000),
-				BufferRp:      make(chan *utils.Datagramme, 5000),
 			},
 		}
 		utils.AddPeerConnected(newPeer)
 		go KeepAlive(conn, peerAddr)
 		go ThreadWrite(conn, newPeer)
-		go ThreadHandlerRequest(conn, newPeer)
 
 		peer, ok = utils.GetPeer(peerAddr)
 
@@ -1094,11 +998,12 @@ func ThreadListener(conn *net.UDPConn) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if utils.DebugGlobal {
-			log.Println("****ThreadListener*******")
-			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
-			log.Println("ThreadListener", "type msg ", buffer[4])
+		log.Println("****ThreadListener*******")
+		log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
+		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
 
+		if n < 7 {
+			continue
 		}
 		if buffer[4] == utils.ReplyError {
 			fmt.Println("Erreur reçu :", string(buffer[7:]))
@@ -1111,22 +1016,28 @@ func ThreadListener(conn *net.UDPConn) {
 		}
 
 		peer, ok := utils.GetPeer(srcAddr.String())
-		if !ok {
+		if !ok || buffer[4] < 128 {
+			log.Println("dans le handler Request")
 			if buffer[4] < 128 {
-				go func(data []byte) {
-					HandleRequest(conn, srcAddr, data, utils.PrivateKey)
-				}(buffer[:n])
+				utils.ChListenToWriteHandlerRequest <- &utils.Datagramme{
+					Data:       buffer[:n],
+					Size:       n,
+					SenderAddr: srcAddr,
+				}
 			} else {
-				key := fmt.Sprintf("%d:%s", binary.BigEndian.Uint32(buffer[0:4]), srcAddr.String())
-				utils.MuH.Lock()
-				rpChan, ok := utils.HelloRpMap[key]
-				utils.MuH.Unlock()
+				key := fmt.Sprintf("%d:%s", binary.BigEndian.Uint32(buffer[0:4]), srcAddr)
+				utils.MuFS.Lock()
+				Chanrp, ok := utils.FenetreSendedGlobal[key]
+				utils.MuFS.Unlock()
 				if ok {
-					rpChan <- &utils.Datagramme{
+					Chanrp <- &utils.Datagramme{
 						Data:       buffer[:n],
 						Size:       n,
 						SenderAddr: srcAddr,
 					}
+					utils.MuFS.Lock()
+					delete(utils.FenetreSendedGlobal, key)
+					utils.MuFS.Unlock()
 				}
 
 			}
@@ -1144,24 +1055,15 @@ func ThreadListener(conn *net.UDPConn) {
 
 }
 
-func ThreadHandlerRequest(conn *net.UDPConn, peer *utils.Peer) {
-
+func ThreadHandlerRequest(conn *net.UDPConn) {
 	for {
-		_, ok := utils.GetPeer(peer.Adresse.String())
-		if !ok {
-			log.Println(peer.Name, "disconnected", "end of handlerRequest")
-			break
+		data := <-utils.ChListenToWriteHandlerRequest
+		if utils.ThreadDebug {
+			fmt.Println("ThreadHandlerRequest", len(data.Data))
 		}
-		data := <-peer.Slidingw.BufferReceive
-		if data.Data[4] < 128 {
-			go func(rq *utils.Datagramme) {
-				HandleRequest(conn, peer.Adresse, rq.Data, utils.PrivateKey)
-			}(data)
-
-		} else {
-			peer.Slidingw.BufferRp <- data
-		}
-
+		go func(rq *utils.Datagramme) {
+			HandleRequest(conn, rq.SenderAddr, rq.Data, utils.PrivateKey)
+		}(data)
 	}
 
 }
@@ -1175,112 +1077,88 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 	Seuil := utils.Seuil
 
 	var mu sync.Mutex
-	var FenetreSended map[string]chan *utils.Datagramme = make(map[string]chan *utils.Datagramme)
-	var FenetreSended2 map[string]*utils.RequestS = make(map[string]*utils.RequestS)
+	var FenetreSended map[string]*utils.RequestS = make(map[string]*utils.RequestS)
+	var FenetreSended2 map[string]chan bool = make(map[string]chan bool)
+
 	var TabToSend []*utils.RequestS = []*utils.RequestS{}
 	timeout := make(chan *utils.RequestS, 1000)
 
 	countACKS := 0
+	threadcount := 0
 	for {
+		count := len(TabToSend)
 		peer, ok := utils.GetPeer(peer.Adresse.String())
 		if !ok {
 			log.Println("peer : ", peer.Name, "/", peer.Adresse, "has disconnected")
 			break
 		}
-		var tmp []*utils.RequestS
-		for _, item := range TabToSend {
-
-			if item.Rp == nil && item.RTT < utils.RTTseuil {
-				tmp = append(tmp, item)
-			} else {
-				log.Println("item rp", item.Rp != nil, "timeout", item.RTT >= utils.RTTseuil, "objet traiter ou annuler")
-				if item.Rp != nil && item.Rq == nil {
-					log.Println("send reply")
-
-				} else if item.Rp != nil {
-					log.Println("send rq and receive rp")
-				} else {
-					log.Println("time out")
-
-				}
-
-			}
-		}
-		TabToSend = tmp
-		count := 0
-		if len(TabToSend) < int(CWND) {
+		if count < int(CWND) {
 			for {
 				select {
 				case rq := <-peer.Slidingw.BufferToSend:
-					rq.RTT = utils.RTTi
 					TabToSend = append(TabToSend, rq)
-					log.Println("receive a rq")
 					count++
-
-					if count < int(CWND) {
-						continue
-					}
-
+					log.Println("receive rq , len(tab):", len(TabToSend), "count:", count)
+					continue
 				default:
-
 				}
-				break
-
+				if count == 0 && threadcount == 0 {
+					time.Sleep(200 * time.Millisecond)
+					//log.Println("sleep")
+				} else {
+					break
+				}
 			}
 
 		} else {
 			count = int(CWND)
 		}
 
-		//fmt.Println(len(TabToSend))
-
-		for _, msg := range TabToSend[:count] {
-			if msg.Rq == nil {
-				n, err := conn.WriteTo(msg.Rp.Data, peer.Adresse)
-				msg.Rp.Err = err
-				msg.Rp.N = n
-				msg.WaitRp <- msg.Rp
-			} else {
-				go func(msgt *utils.RequestS) {
-					doRequest(msgt, timeout, peer, FenetreSended, FenetreSended2, &mu, conn)
-				}(msg)
-
-			}
+		for _, rq := range TabToSend[:count] {
+			threadcount++
+			go func(msg *utils.RequestS) {
+				doRequest(msg, timeout, peer, FenetreSended, FenetreSended2, &mu, conn)
+			}(rq)
 		}
-		TabToSend = TabToSend[count:]
 
-		//fmt.Println("fin de boucle")
+		//log.Println("before annuler , len(tab):", len(TabToSend), "count:", count)
+
+		TabToSend = TabToSend[count:]
+		//log.Println("threacount :", threadcount)
+
 		select {
-		case rq := <-timeout:
-			//fmt.Println("recu timeout")
-			TabToSend = append(TabToSend, rq)
-			CWND = utils.MSS
-			Seuil = Seuil / 2
-		case rp := <-peer.Slidingw.BufferRp:
+		case rp := <-peer.Slidingw.BufferReceive:
 			key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rp.Data[0:4]))
 			mu.Lock()
-			rq, ok1 := FenetreSended2[key]
-			chanRP, ok2 := FenetreSended[key]
+			stop := FenetreSended2[key]
+			rq := FenetreSended[key]
 			mu.Unlock()
-			if ok1 && ok2 {
-				chanRP <- rp
-				rq.WaitRp <- &utils.Reply{
-					Data:    rp.Data,
-					Timeout: false,
-					N:       rp.Size,
-					Err:     nil,
-				}
+			// stop le timer de la rq
+			stop <- true
+			// pour prevenir le thread qui attente une rp
+			rq.WaitRp <- &utils.Reply{
+				Data:    rp.Data,
+				Timeout: false,
 			}
+
+			// la controle de congestion
 			if CWND < Seuil {
 				CWND++
-
 			} else {
 				countACKS++
 				if countACKS == int(CWND) {
 					CWND++
-					countACKS = 0
 				}
 			}
+			// on a recu un rp , du coups la place est libre
+			threadcount--
+
+		case rq := <-timeout:
+			TabToSend = append(TabToSend, rq)
+			Seuil = Seuil / 2
+			CWND = utils.MSS
+			threadcount--
+
 		default:
 
 		}
@@ -1289,21 +1167,33 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 
 }
 
-func doRequest(msgThread *utils.RequestS, timeout chan *utils.RequestS, peer *utils.Peer, FenetreSended map[string]chan *utils.Datagramme, FenetreSended2 map[string]*utils.RequestS, mu *sync.Mutex, conn *net.UDPConn) {
+func doRequest(msgThread *utils.RequestS, timeout chan *utils.RequestS, peer *utils.Peer, M1 map[string]*utils.RequestS, M2 map[string]chan bool, mu *sync.Mutex, conn *net.UDPConn) {
 	if msgThread == nil {
 		fmt.Println(msgThread)
 	}
 
-	key := fmt.Sprintf("%d", binary.BigEndian.Uint32(msgThread.Rq[0:4]))
+	Stop := make(chan bool, 1)
+	var key string
+	for {
 
-	waitRp := make(chan *utils.Datagramme, 1)
+		msgThread.Rq = msgThread.GetRq()
+		key = fmt.Sprintf("%d", binary.BigEndian.Uint32(msgThread.Rq[0:4]))
+		mu.Lock()
+		_, ok := M1[key]
+		mu.Unlock()
+		if !ok {
+			break
+		}
+
+	}
 
 	mu.Lock()
-	FenetreSended[key] = waitRp
-	FenetreSended2[key] = msgThread
+	M1[key] = msgThread
+	M2[key] = Stop
 	mu.Unlock()
+
 	n, err := conn.WriteTo(msgThread.Rq, peer.Adresse)
-	log.Println(key, "write to ", peer.Adresse.String())
+	//log.Println(key, "write to ", peer.Adresse.String())
 	if err != nil {
 		log.Println(err)
 		msgThread.WaitRp <- &utils.Reply{
@@ -1315,13 +1205,24 @@ func doRequest(msgThread *utils.RequestS, timeout chan *utils.RequestS, peer *ut
 	select {
 	case <-time.After(time.Duration(msgThread.RTT) * time.Second):
 		msgThread.RTT = msgThread.RTT * 2
-		log.Println("envoie time out")
-		timeout <- msgThread
-		log.Println("apres time out")
+		if msgThread.RTT >= utils.RTTseuil {
+			msgThread.WaitRp <- &utils.Reply{
+				Data:    nil,
+				Timeout: true,
+				Err:     nil,
+				N:       n,
+			}
 
-	case <-waitRp:
-		log.Println("in the thread receive rp")
+		} else {
+			timeout <- msgThread
+		}
+
+	case <-Stop:
 	}
-	fmt.Println("fin thread")
+
+	mu.Lock()
+	delete(M1, key)
+	delete(M2, key)
+	mu.Unlock()
 
 }

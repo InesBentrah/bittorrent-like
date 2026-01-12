@@ -85,7 +85,6 @@ type Reply struct {
 type SlidingW struct {
 	BufferToSend  chan *RequestS
 	BufferReceive chan *Datagramme
-	BufferRp      chan *Datagramme
 }
 
 type Datagramme struct {
@@ -116,12 +115,11 @@ var MuPeerC sync.Mutex
 var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 
-var OkHelloRequestServer chan bool = make(chan bool)
-var MuH sync.Mutex
-var HelloRpMap map[string]chan *Datagramme = make(map[string]chan *Datagramme)
-var MuFS sync.Mutex
+var ChListenToWriteHandlerRequest chan *Datagramme = make(chan *Datagramme, 1000)
 
-//var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
+var OkHelloRequestServer chan bool = make(chan bool)
+var MuFS sync.Mutex
+var FenetreSendedGlobal map[string]chan *Datagramme = make(map[string]chan *Datagramme)
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 

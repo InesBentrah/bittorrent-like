@@ -63,6 +63,7 @@ func subscribeName(w http.ResponseWriter, r *http.Request) {
 
 		go src.ThreadListener(conn)
 
+		go src.ThreadHandlerRequest(conn)
 		//Hanshake avec le serveur
 
 		ok, peerAddr := src.HandShake(utils.ServerName, conn)
