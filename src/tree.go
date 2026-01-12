@@ -513,10 +513,7 @@ func AddChunkIntoBig(root *utils.Node, newnode *utils.Node) *utils.Node {
 	if root.Type == utils.CHUNK {
 		newRoot, _ := insererChunkAux(root, newnode)
 		return newRoot
-		//Type Big
 	} else {
-
-		// si c'est root
 		newRoot, ok := insererChunkAux(root, newnode)
 		if ok {
 			return newRoot
@@ -539,14 +536,36 @@ func AddChunkIntoBig(root *utils.Node, newnode *utils.Node) *utils.Node {
 					}
 					stack = append(stack, children)
 				}
-
 			}
 			return root
 
 		}
 
 	}
+}
 
+func insererNodeToDir(root *utils.Node, newnode *utils.Node) (*utils.Node, bool) {
+	h2 := utils.GetHashOfNode(*newnode)
+
+	if root.Type == utils.CHUNK {
+		h1 := utils.GetHashOfNode(*root)
+		return &utils.Node{
+			Type:      utils.BIG,
+			Content:   append(h1[:], h2[:]...),
+			Childrens: []*utils.Node{root, newnode},
+		}, true
+	} else if root.Type == utils.BIG {
+		if len(root.Childrens) >= 32 {
+			return root, false
+		} else {
+
+			root.Content = append(root.Content, h2[:]...)
+			root.Childrens = append(root.Childrens, newnode)
+			return root, true
+		}
+
+	}
+	return root, false
 }
 
 func PrintArbre(root *utils.Node) {
