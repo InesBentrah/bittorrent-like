@@ -300,10 +300,13 @@ func NodeToFic(peer *utils.Peer, root *utils.Node, filename string) {
 			stack = stack[1:]
 		}
 		for _, children := range curr.Childrens {
-			if children.Type == utils.CHUNK {
-				file.Write(children.Content)
+			if children != nil {
+				if children.Type == utils.CHUNK {
+					file.Write(children.Content)
+				}
+				stack = append(stack, children)
 			}
-			stack = append(stack, children)
+
 		}
 	}
 }

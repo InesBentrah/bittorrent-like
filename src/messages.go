@@ -17,9 +17,12 @@ import (
 var fisrtHandshake bool = true
 
 func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, getrequest func() []byte) ([]byte, int) {
-	fmt.Println("*** SendRequest ***")
 
-	fmt.Println("Envoie d'un message de :", destAddr.String())
+	if utils.DebugGlobal {
+		fmt.Println("*** SendRequest ***")
+		fmt.Println("Envoie d'un message de :", destAddr.String())
+
+	}
 	//fmt.Println("Qui est :", utils.PeersConnected[destAddr.String()].Name)
 
 	var buffer []byte
@@ -40,9 +43,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		}
 
 		peer.Slidingw.BufferToSend <- Rq
-		log.Println("SendRequest AVANT <-chanRp")
+		//log.Println("SendRequest AVANT <-chanRp")
 		rp := <-ChanRp
-		log.Println("SendRequest APREs <-chanRp")
+		//log.Println("SendRequest APREs <-chanRp")
 		if rp.Timeout || rp.Err != nil {
 			log.Println("timeout ?", rp.Timeout, rp.Err)
 			return nil, -1
@@ -211,7 +214,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		RTT := utils.RTTi
 		Seuil := utils.RTTseuil
 
-		log.Println("dans le HelloReque")
+		//log.Println("dans le HelloReque")
 		for {
 			request = getrequest()
 			key := fmt.Sprintf("%d:%s", binary.BigEndian.Uint32(request[0:4]), destAddr.String())
@@ -265,7 +268,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 }
 func SendHelloRequest(con *net.UDPConn, destname string, destAddr string, destPublicKey *ecdsa.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
-	log.Println("*** SEND HELLOREQUEST ***")
+	if utils.DebugGlobal {
+		log.Println("*** SEND HELLOREQUEST ***")
+
+	}
 
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
@@ -284,13 +290,16 @@ func SendHelloRequest(con *net.UDPConn, destname string, destAddr string, destPu
 	}
 	// faire la queue
 	data, _ := SendRequest(con, destAddrUDP, destPublicKey, okreply, getRequest)
-	fmt.Println("fin HelloRequest")
+	//fmt.Println("fin HelloRequest")
 	return data
 
 }
 
 func SendPingRequest(conn *net.UDPConn, destAddr string) []byte {
-	log.Println("*** SEND PINGREQUEST ***")
+	if utils.DebugGlobal {
+		log.Println("*** SEND PINGREQUEST ***")
+
+	}
 
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
@@ -998,9 +1007,12 @@ func ThreadListener(conn *net.UDPConn) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		log.Println("****ThreadListener*******")
-		log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
-		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
+		if utils.DebugGlobal {
+			log.Println("****ThreadListener*******")
+			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
+			log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
+
+		}
 
 		if n < 7 {
 			continue
@@ -1017,7 +1029,7 @@ func ThreadListener(conn *net.UDPConn) {
 
 		peer, ok := utils.GetPeer(srcAddr.String())
 		if !ok || buffer[4] < 128 {
-			log.Println("dans le handler Request")
+			//log.Println("dans le handler Request")
 			if buffer[4] < 128 {
 				utils.ChListenToWriteHandlerRequest <- &utils.Datagramme{
 					Data:       buffer[:n],
@@ -1087,7 +1099,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 	threadcount := 0
 	for {
 		count := len(TabToSend)
-		peer, ok := utils.GetPeer(peer.Adresse.String())
+		_, ok := utils.GetPeer(peer.Adresse.String())
 		if !ok {
 			log.Println("peer : ", peer.Name, "/", peer.Adresse, "has disconnected")
 			break
@@ -1098,7 +1110,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 				case rq := <-peer.Slidingw.BufferToSend:
 					TabToSend = append(TabToSend, rq)
 					count++
-					log.Println("receive rq , len(tab):", len(TabToSend), "count:", count)
+					//log.Println("receive rq , len(tab):", len(TabToSend), "count:", count)
 					continue
 				default:
 				}
