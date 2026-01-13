@@ -1158,7 +1158,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 	//log.Printf("SEND ch=%v timeout\n", timeout)
 	countACKS := 0
 	threadcount := 0
-	threadGlobal := 0
+	//threadGlobal := 0
 
 	countRqreci := 0
 	countACKSrec := 0
