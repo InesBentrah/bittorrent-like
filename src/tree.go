@@ -277,19 +277,19 @@ func TabToNode(tabNode []*utils.Node) []*utils.Node {
 
 func NodeToFic(peer *utils.Peer, root *utils.Node, filename string) {
 	// test de creation du file downloads
-	/*if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
+	if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
 		os.Mkdir("Downloads/"+peer.Name, 0755)
 	}
 
 	file, err := os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 	if err != nil {
 		log.Fatal(err)
-	}*/
+	}
 
-	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+	/*file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 	if err != nil {
 		log.Fatal(err)
-	}
+	}*/
 	stack := []*utils.Node{root}
 	var curr *utils.Node
 	if root.Type == utils.CHUNK {
@@ -842,6 +842,11 @@ func SearchHash(hash []byte) *utils.Node {
 	if currNode == nil {
 		currNode = utils.Root
 	}
+	hashroot := utils.GetHashOfNode(*utils.Root)
+	if bytes.Equal(hashroot, hash) {
+		return utils.Root
+	}
+
 	//fmt.Printf("start of searchHash currnode %v\n", currNode)
 	r1 := SearchHashAux(hash, currNode)
 	if r1 == nil {

@@ -684,7 +684,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 
 	node := SearchHash(data[7:32])
 	if node == nil {
-		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, *node, nil, nil), privateKey)
+		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, utils.Node{}, nil, nil), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
 		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
