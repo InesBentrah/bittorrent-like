@@ -100,6 +100,7 @@ func GuiTerminal() {
 	}
 
 	for {
+		fmt.Println("my username is ,", utils.Username)
 		listPeer := src.GetPeersList()
 		time.Sleep(1 * time.Second)
 		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
@@ -267,7 +268,9 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 		}
 		if entryname == "q" {
 			fmt.Println("deconnection with", peer.Name)
-			utils.RemovePeerConnected(peer.Name)
+			if peer.Name != utils.ServerName {
+				utils.RemovePeerConnected(peer.Name)
+			}
 			return 0
 		}
 		if !ok {

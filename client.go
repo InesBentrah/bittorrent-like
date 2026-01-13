@@ -344,9 +344,9 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 	peer, _ := utils.GetPeer(addr)
 	CurrPeerConnected = peer
 	CurrList = make(map[string][]byte)
-	log.Println("before Send Root")
+	//log.Println("before Send Root")
 	root, n := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
-	log.Println("after Send Root")
+	//log.Println("after Send Root")
 
 	tmp, l := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), root[7:7+n], peer.Key)
 	data := tmp[7+32 : 7+l]

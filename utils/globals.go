@@ -136,4 +136,4 @@ var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
 var ConnCommu *net.UDPConn = nil
 
 var MSS uint32 = 1      //
-var Seuil uint32 = 2000 //
+var Seuil uint32 = 1000 //
