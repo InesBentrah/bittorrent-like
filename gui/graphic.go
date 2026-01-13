@@ -247,7 +247,24 @@ func communicationPeer(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Println("current Hash : ", CurrentHashAsked)
 
-	tree, chat := communicationSetting()
+	tree, tmp := communicationSetting()
+	chat := ""
+	if utils.OkMessage && ActualPeer.OkMessage {
+		chat = `
+				<div class="chat">
+					<img src="/icons/messages.png" class="icon"><span>Chat with %s</span>
+					<br><br><br>
+					<div class="messages">
+					%s
+					</div>
+					<form class="chat-form" action="/communication-handler" method="post">
+						<input type="text" name="message" placeholder="Enter your message" required>
+						<input type="submit" value="Send">
+					</form>
+				</div>
+			`
+		chat = fmt.Sprintf(chat, ActualPeer.Name, tmp)
+	}
 
 	// Le rafraichissement de la page se fera chaque 15 secondes
 	data := `<!DOCTYPE html>
@@ -277,23 +294,13 @@ func communicationPeer(w http.ResponseWriter, r *http.Request) {
 						<input type="submit" name="get" value="Get"/>
 					</form>
 					<br><br><br>
-					<div class="chat">
-						<img src="/icons/messages.png" class="icon"><span>Chat with %s</span>
-						<br><br><br>
-						<div class="messages">
 						%s
-						</div>
-						<form class="chat-form" action="/communication-handler" method="post">
-							<input type="text" name="message" placeholder="Enter your message" required>
-							<input type="submit" value="Send">
-						</form>
-					</div>
 					<br><br>
 				</div>
 				</body>
 				</html>`
 
-	fmt.Fprintf(w, data, CurrentDirectory, tree, ActualPeer.Name, chat)
+	fmt.Fprintf(w, data, CurrentDirectory, tree, chat)
 }
 
 func communicationChannel(w http.ResponseWriter, r *http.Request) {
@@ -307,19 +314,18 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
 
 	chat := ""
-	if utils.OkMessage && ActualPeer.OkMessage {
-		chat +=
-			`
+	chat +=
+		`
 		<img src="/icons/messages.png" class="icon"><span>Chat</span>
 			<form action="/channel-handler" method="post" enctype="multipart/form-data">
 				<div class ="messages">
 		`
-		for i := 0; i < len(ActualChannel.Chat); i++ {
-			chat += fmt.Sprintf(`<div class="chat">%s</div>`, html.EscapeString(ActualChannel.Chat[i]))
-		}
+	for i := 0; i < len(ActualChannel.Chat); i++ {
+		chat += fmt.Sprintf(`<div class="chat">%s</div>`, html.EscapeString(ActualChannel.Chat[i]))
+	}
 
-		chat +=
-			`
+	chat +=
+		`
 				</div>
 				<br>
 				<input type="text" name="message" placeholder="Enter your message">
@@ -328,7 +334,6 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 				<input type="submit" value="Send">
 			</form>
 		`
-	}
 
 	addPeers := `<ul class="add-peers">`
 	peersList := `<ul class="peer-list">`
@@ -343,8 +348,10 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 
 		if isCreator {
 			peersList += fmt.Sprintf(`<label>👑 ME 👑</label>`)
+			break
 		} else {
 			peersList += fmt.Sprintf(`<label><input type="radio" name="peer-rm" value="%s">👑 %s 👑</label>`, html.EscapeString(peer.Name), html.EscapeString(peer.Name))
+			break
 		}
 	}
 

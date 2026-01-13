@@ -224,11 +224,8 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		peer, err := utils.GetPeer(addr)
-		if err {
-			log.Fatal(err)
-		}
-
+		peer, _ := utils.GetPeer(addr)
+		fmt.Println("peer name : ", peer.Name)
 		ActualPeer = peer
 
 		fmt.Println("Handshake with peer", ActualPeerName, "done")
