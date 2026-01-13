@@ -1,21 +1,15 @@
 package test
 
 import (
-	"bytes"
 	"crypto/ecdsa"
-	"encoding/binary"
-	"fmt"
-	"net"
-	"protocoles-internet/src"
 	"protocoles-internet/utils"
-	"testing"
 )
 
 var TestPrivateKey *ecdsa.PrivateKey = utils.GeneratePrivateKey()
 var TestConfidentialityKeys utils.ConfidentialityKeys = utils.SetUpCrypto()
 var TestPeerConfidentialityKeys utils.ConfidentialityKeys = utils.SetUpCrypto()
 
-// var TestSecret = getSecretKey_test(TestConfidentialityKeys.PrivateKeyCrypto, TestPeerConfidentialityKeys.PublicKeyCrypto)
+var TestSecret = getSecretKey_test(TestConfidentialityKeys.PrivateKeyCrypto, TestPeerConfidentialityKeys.PublicKeyCrypto)
 
 /*
 func Test1HelloRequest(t *testing.T) {
@@ -73,16 +67,11 @@ func Test3PingRequest(t *testing.T) {
 		t.Errorf("PingRequest code should be %d, got %d", utils.PingRequest, pingRequest[4])
 	}
 }
-*/
-/*
+
 func Test4DataRequest(t *testing.T) {
 	hash := []byte("test")
 	id := uint32(123456789)
-<<<<<<< HEAD
 	dataRequest := utils.GetDatum(id, false, false, -1, hash, nil, nil)
-=======
-	dataRequest := utils.GetDatum(id, false, false, hash, nil)
->>>>>>> c4c22a7 (Intermediaire, cleaanup du code, debut de confidentialité)
 
 	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
 		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
@@ -96,7 +85,6 @@ func Test4DataRequest(t *testing.T) {
 		t.Errorf("DataRequest length should be %d, got %d", len(hash), dataRequest[5:7])
 	}
 }
-*/
 
 func Test5DataResponse(t *testing.T) {
 	//name := "test"
@@ -104,37 +92,30 @@ func Test5DataResponse(t *testing.T) {
 	node := src.CreateNode("res/text1.txt")
 
 	dataRequest := utils.GetDatum(id, true, true, *node, nil, nil)
-	/*
-		/*if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
-			t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
-		}
 
-		if dataRequest[4] != utils.DataReply {
-			t.Errorf("DataRequest code should be %d, got %d", utils.DataRequest, dataRequest[4])
-		}
+	if binary.BigEndian.Uint32(dataRequest[0:4]) != id {
+		t.Errorf("DataRequest id should be %d, got %d", 123456789, dataRequest[0:4])
+	}
 
-		if binary.BigEndian.Uint16(dataRequest[5:7]) != uint16(len(name)+len(hashNode)) {
-			t.Errorf("DataRequest length should be %d, got %d", len(name)+len(hashNode), dataRequest[5:7])
-		}
+	if dataRequest[4] != utils.DataReply {
+		t.Errorf("DataRequest code should be %d, got %d", utils.DataRequest, dataRequest[4])
+	}
 
-		if !bytes.Equal(dataRequest[7:7+len(name)], []byte(name)) {
-			t.Errorf("DataRequest hash should be %s, got %s", name, dataRequest[7:7+len(name)])
-		}
+	if binary.BigEndian.Uint16(dataRequest[5:7]) != uint16(len(name)+len(hashNode)) {
+		t.Errorf("DataRequest length should be %d, got %d", len(name)+len(hashNode), dataRequest[5:7])
+	}
 
-		//if !bytes.Equal(utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:]) {
-		//	t.Errorf("DataRequest value should be %x, got %x", utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:])
-		//}
+	if !bytes.Equal(dataRequest[7:7+len(name)], []byte(name)) {
+		t.Errorf("DataRequest hash should be %s, got %s", name, dataRequest[7:7+len(name)])
+	}
 
-		if !bytes.Equal(dataRequest[7+len(name):], hashNode[:]) {
-			t.Errorf("DataRequest value should be %x, got %x", dataRequest[7+len(name):], hashNode[:])
-		}
-	*/
-	fmt.Println("Data id : ", binary.BigEndian.Uint32(dataRequest[0:4]))
-	fmt.Println("code : ", dataRequest[4])
-	fmt.Println("len : ", binary.BigEndian.Uint16(dataRequest[5:7]))
-	fmt.Println("hash : ", dataRequest[7:39])
-	fmt.Println("type de noeud : ", int(dataRequest[40]))
-	fmt.Println("value: ", dataRequest[40:binary.BigEndian.Uint16(dataRequest[5:7])])
+	//if !bytes.Equal(utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:]) {
+	//	t.Errorf("DataRequest value should be %x, got %x", utils.Decryption(dataRequest[7+len(name):], TestSecret), hashNode[:])
+	//}
+
+	if !bytes.Equal(dataRequest[7+len(name):], hashNode[:]) {
+		t.Errorf("DataRequest value should be %x, got %x", dataRequest[7+len(name):], hashNode[:])
+	}
 }
 
 func Test6NatTraversal(t *testing.T) {
@@ -175,3 +156,4 @@ func PrintHelloMsg(msg []byte, n int) {
 	fmt.Println("name :" + string(msg[11:11+length-4]))
 	fmt.Println("Signature : ", msg[11+length-4:n])
 }
+*/

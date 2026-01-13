@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"bufio"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
@@ -177,85 +178,33 @@ func GetHashOfNode(node Node) []byte {
 	return res[:]
 }
 
-func PeerIsInChannel(name string, peerName string, addrs []string) int {
-	for _, channel := range Channels {
-		for i, p := range channel.Peers {
-			if p.Name == peerName && ContainsSlice([]string{p.Adresse}, addrs) {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
-func AddPeerToChannel(name string, peer *Peer, addrs []string) {
-	for _, channel := range Channels {
-		if channel.Name == name {
-			isIn := PeerIsInChannel(name, peer.Name, addrs)
-
-			if isIn != -1 {
-				channel.Peers = append(channel.Peers, peer)
-			}
-
-			return
-		}
-	}
-	fmt.Println("Channel not found!!!!")
-}
-
-func RemovePeerToChannel(name string, peer *Peer, addrs []string) {
-	for _, channel := range Channels {
-		if channel.Name == name {
-			indexPeer := PeerIsInChannel(name, peer.Name, addrs)
-
-			if indexPeer != -1 {
-				channel.Peers = append(channel.Peers[:indexPeer], channel.Peers[indexPeer+1:]...)
-			}
-
-			return
-		}
-	}
-	fmt.Println("Channel not found!!!!")
-}
-
-func FindChannelByName(name string) *Channel {
-	for _, channel := range Channels {
-		if channel.Name == name {
-			return channel
-		}
-	}
-
-	return nil
-}
-
-func ContainsSlice(tab1, tab2 []string) bool {
-	x := len(tab1)
-	if len(tab2) > x {
-		x = len(tab2)
-	}
-
-	set := make(map[string]struct{}, x)
-
-	if x == len(tab1) {
-		for _, y := range tab1 {
-			set[y] = struct{}{}
-		}
-		for _, y := range tab2 {
-			if _, ok := set[y]; !ok {
-				return false
-			}
-		}
-
+func BoolToInt(x bool) int {
+	if x {
+		return 1
 	} else {
-		for _, y := range tab2 {
-			set[y] = struct{}{}
-		}
-		for _, y := range tab1 {
-			if _, ok := set[y]; !ok {
-				return false
-			}
+		return 0
+	}
+}
+
+func GetExtensionsAutorized(extensions uint32) (bool, bool, bool, bool) {
+	bit0 := extensions&(1<<1) != 0
+	bit1 := extensions&(1<<2) != 0
+	bit2 := extensions&(1<<3) != 0
+	bit3 := extensions&(1<<4) != 0
+
+	return bit0, bit1, bit2, bit3
+}
+
+func AskConfirmation(queston string, scan *bufio.Scanner) bool {
+	reponse := ""
+
+	for {
+		fmt.Print(queston + " (y/n)")
+		scan.Scan()
+		reponse = scan.Text()
+
+		if reponse == "y" || reponse == "n" {
+			return reponse == "y"
 		}
 	}
-
-	return true
 }

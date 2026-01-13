@@ -21,7 +21,8 @@ func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) 
 		msg[4] = uint8(HelloRequest)
 	}
 	binary.BigEndian.PutUint16(msg[5:7], uint16(lenBody))
-	binary.BigEndian.PutUint32(msg[7:11], Nbr_extensions)
+	extensions := (BoolToInt(OkIntermediary) << 1) | (BoolToInt(OkConfi) << 2) | (BoolToInt(OkMessage) << 3) | (BoolToInt(OkChannel) << 4)
+	binary.BigEndian.PutUint32(msg[7:11], uint32(extensions))
 
 	for i, item := range []byte(name) {
 		msg[11+i] = item

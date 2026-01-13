@@ -72,6 +72,7 @@ type Peer struct {
 	Name           string
 	Key            *ecdsa.PublicKey
 	CryptoKey      *ecdh.PublicKey
+	OkCrypto       bool
 	Adresse        string
 	ExpireTime     time.Time
 	Intermediary   bool
@@ -79,6 +80,8 @@ type Peer struct {
 	receiveHelloRq bool
 	Root           *Node
 	Chat           []string
+	OkMessage      bool
+	OkChannel      bool
 }
 
 type Datagramme struct {
@@ -98,9 +101,10 @@ const FenetreSize = 16
 Liste des extensions disponibles :
   - Mise en place de la confidentialité
   - Possibilité de faire l'intermédiaire de la traversé de NAT
+  - Possibilité de parler par messages
+  - Possibilité d'être inscrit dans un channel
 */
 
-const Nbr_extensions = (1 << 1) | (1 << 2)
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
@@ -111,6 +115,11 @@ var Server *Peer = nil
 var AddrServeur net.Addr = nil
 var Username string
 var Root *Node = nil
+
+var OkIntermediary bool = false
+var OkMessage bool = false
+var OkConfi bool = false
+var OkChannel bool = false
 
 var MuPeerC sync.Mutex
 var PeersConnected map[string]*Peer = make(map[string]*Peer)
@@ -130,7 +139,7 @@ const TestTree = false
 const ThreadDebug = false
 const DebugGlobal = false
 
-const InteractionTerminal = false
+const InteractionTerminal = true
 
 var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
 var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)

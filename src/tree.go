@@ -284,8 +284,8 @@ func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool)
 	var err error
 
 	if single {
-		if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
-			os.MkdirAll(filepath.Dir("Downloads/"+peer.Name), 0755)
+		if _, err := os.Stat("Downloads/" + peer.Name); err != nil {
+			os.MkdirAll(filepath.Join("Downloads/"+peer.Name), 0755)
 		}
 
 		file, err = os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
@@ -325,7 +325,6 @@ func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool)
 func ChooseRoot(scanner *bufio.Scanner) *utils.Node {
 	var files []string
 	var file string
-	var reponse string
 	var nbrFic int
 
 	for {
@@ -340,30 +339,15 @@ func ChooseRoot(scanner *bufio.Scanner) *utils.Node {
 
 		fmt.Println()
 
-		for {
-			fmt.Print("Do you want to add more files ? (y/n)")
-			scanner.Scan()
-			reponse = scanner.Text()
-
-			if reponse == "y" || reponse == "n" {
-				break
-			}
-		}
-
-		if reponse == "n" {
+		if !utils.AskConfirmation("Do you want to add more files ?", scanner) {
 			break
 		}
 	}
 
 	if utils.InteractionTerminal {
 		fmt.Println("Vous avez la possibilité de retrouver vos fichiers plus facilement ^v^ !")
-		fmt.Println("En les copiant dans le dossier \"out\", est ce que cela vous convient o_o ? (y/n) ")
 
-		scanner.Scan()
-		reponse = scanner.Text()
-		ok := reponse == "y"
-
-		if ok {
+		if utils.AskConfirmation("En les copiant dans le dossier \"out\", est ce que cela vous convient o_o ?", scanner) {
 			files = copieToOut(files)
 		}
 	}
@@ -560,51 +544,6 @@ func AddChunkIntoBig(root *utils.Node, newnode *utils.Node) *utils.Node {
 
 }
 
-func PrintArbre(root *utils.Node) {
-	stack := []*utils.Node{root}
-	stackS := []string{"."}
-
-	for {
-		if len(stack) <= 0 {
-			break
-		}
-		curr := stack[0]
-		stack = stack[1:]
-
-		currp := stackS[0]
-		stackS = stackS[1:]
-
-		fmt.Println("dic ", currp)
-		if curr.Type == utils.DIRECTORY {
-			entries := make(map[string][]byte)
-			GetNameEntry(curr.Content, entries)
-			for entry, _ := range entries {
-				fmt.Print(entry, " ")
-			}
-
-			for i, node := range curr.Childrens {
-				if node.Type == utils.DIRECTORY {
-					stack = append(stack, node)
-					name := string(curr.Content[i*64 : i*64+32])
-
-					stackS = append(stackS, currp+"/"+name)
-				} else if node.Type == utils.BIGDIRECTORY {
-					stack = append(stack, node)
-					name := string(curr.Content[i*64 : i*64+32])
-					stackS = append(stackS, currp+"/"+name+"(big-dir)")
-				}
-			}
-		} else if curr.Type == utils.BIGDIRECTORY {
-			for _, node := range curr.Childrens {
-				stack = append(stack, node)
-				stackS = append(stackS, currp)
-			}
-
-		}
-		fmt.Println()
-	}
-}
-
 func SearchFromHash(root *utils.Node, hash []byte, peer *utils.Peer) (*utils.Node, int) {
 	if root == nil {
 		return &utils.Node{
@@ -750,13 +689,4 @@ func parcourirArborescence(path string) *utils.Node {
 
 	}
 
-}
-
-func GetNameEntry(value []byte, entries map[string]([]byte)) {
-	for i := 0; i < len(value); i += 64 {
-		entryname := string(value[i : i+32])
-		entryname = strings.TrimRight(string(entryname), "\x00 ")
-		hash := value[i+32 : i+64]
-		entries[entryname] = hash
-	}
 }

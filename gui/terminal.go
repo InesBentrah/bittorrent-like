@@ -8,15 +8,18 @@ import (
 	"os"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
-	"sync"
 	"time"
 )
 
 func GuiTerminal() {
-	// boucle to enter a peername
 	scan := bufio.NewScanner(os.Stdin)
 
-	// fmt.Println("node content : ", (utils.Root).Content)
+	utils.OkIntermediary = utils.AskConfirmation("Do you want to be an intermediary to HandShake of others peers?", scan)
+	utils.OkConfi = utils.AskConfirmation("Do you want to encrypt your files (and discussions) ?", scan)
+	utils.OkMessage = utils.AskConfirmation("Do you want to chat with others peers ?", scan)
+	utils.OkChannel = utils.AskConfirmation("Do you want to be invited in channels ?", scan)
+
+	// boucle to enter a peername
 	for {
 		fmt.Print("Enter a peername to subscribe please :")
 		scan.Scan()
@@ -179,43 +182,6 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 
 }
 
-func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
-	if dataReply[39] == utils.CHUNK {
-		return &utils.Node{
-			Type:    utils.CHUNK,
-			Content: dataReply[40:],
-		}
-
-	} else {
-
-		node := &utils.Node{
-			Type:    utils.BIG,
-			Content: dataReply[40:],
-		}
-		var wg sync.WaitGroup
-		tabNode := make([]*utils.Node, len(dataReply[40:])/32)
-		j := 0
-		for i := 40; i < len(dataReply); i += 32 {
-
-			wg.Add(1)
-			go func(j int) {
-				defer wg.Done()
-				rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
-				if ok == -1 {
-					fmt.Println("Echec de la recupération de la réponse....")
-					return
-				}
-				tabNode[j] = GetFile(rp, peer)
-			}(j)
-			j++
-		}
-		wg.Wait()
-		node.Childrens = tabNode
-		return node
-
-	}
-}
-
 func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 	if utils.DebugGlobal {
 		fmt.Println("==>> Recherche de la clé public du serveur")
@@ -302,7 +268,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 				}
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
 					fmt.Println("file enter :", entryname)
-					node := GetFile(tmp, peer)
+					node := src.GetFile(tmp, peer)
 					parentNode.Childrens = append(parentNode.Childrens, node)
 					src.NodeToFic(peer, node, entryname, true)
 				} else {
