@@ -377,8 +377,55 @@ func main() {
 		log.Fatal("ListenAndServe: ", err)
 	} else {
 		utils.Root = src.CreateTreeFromDir()
+
 		gui.GuiTerminal()
 
 	}
+
+}
+
+func testVitesseRecherche() {
+	node := src.CreateNode("./ressources/uploads/PeaceSign.mp4")
+	node2 := src.CreateNode("./ressources/uploads/nanosecond.webm")
+	fmt.Println("nombre node ", src.GetNbrNode(node))
+
+	// teste sur le temps de recherche
+	stack := []*utils.Node{node}
+	log.Println("**********************Node1*********************")
+	for len(stack) > 0 {
+		curr := stack[0]
+		stack = stack[1:]
+
+		stack = append(stack, curr.Childrens...)
+
+		start := time.Now()
+		rs := src.SearchHash(utils.GetHashOfNode(*curr))
+
+		end := time.Now()
+		fmt.Println(rs == nil)
+
+		log.Println(end.Sub(start).Seconds())
+	}
+
+	stack = []*utils.Node{node2}
+
+	log.Println("**********************Node2*********************")
+	for len(stack) > 0 {
+		curr := stack[0]
+		stack = stack[1:]
+
+		for _, item := range curr.Childrens {
+			stack = append(stack, item)
+		}
+		start := time.Now()
+		rs := src.SearchHash(utils.GetHashOfNode(*curr))
+
+		end := time.Now()
+		fmt.Println(rs == nil)
+
+		log.Println(end.Sub(start).Seconds())
+	}
+
+	utils.Root = src.CreateTreeFromDir()
 
 }

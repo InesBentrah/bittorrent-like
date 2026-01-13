@@ -680,9 +680,10 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		fmt.Println("Hash demandé : ", data[7:39])
 
 	}
-	node, ty := SearchFromHash(utils.Root, data[7:39], peer)
+	//node, ty := SearchFromHash(utils.Root, data[7:39], peer)
 
-	if ty == -1 {
+	node := SearchHash(data[7:32])
+	if node == nil {
 		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, *node, nil, nil), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
@@ -1177,7 +1178,7 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 					TabToSend = append(TabToSend, rq)
 					count++
 					countRqreci++
-					//log.Println("Total rq receive ", countRqreci)
+					log.Println("Total rq receive ", countRqreci)
 					continue
 				default:
 				}
@@ -1235,112 +1236,121 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 
 		TabToSend = TabToSend[count:]
 
-		select {
-		case rp := <-peer.Slidingw.BufferReceive:
-			key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rp.Data[0:4]))
+		// vider le bufferReceive
+		for {
 
-			peer.Slidingw.Mu.Lock()
-			ChanRp, ok1 := peer.Slidingw.FenetreSended[key]
-			stop, ok := FenetreSended[key]
-			peer.Slidingw.Mu.Unlock()
+			select {
+			case rp := <-peer.Slidingw.BufferReceive:
+				key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rp.Data[0:4]))
 
-			if ok {
-				//log.Println("before stop")
+				peer.Slidingw.Mu.Lock()
+				ChanRp, ok1 := peer.Slidingw.FenetreSended[key]
+				stop, ok := FenetreSended[key]
+				peer.Slidingw.Mu.Unlock()
 
 				if ok {
+
 					stop <- true
 
-				}
-				//log.Println("after stops")
-				// pour prevenir le thread qui attente une rp
-				//log.Println("before ChanRP")
-				//log.Printf("threas write RECV ch=%v\n", ChanRp)
-
-				if ok1 {
-					ChanRp <- &utils.Reply{
-						Data:    rp.Data,
-						Timeout: false,
-					}
-					countACKSrec++
-				} else {
-
-				}
-
-				peer.Slidingw.Mu.Lock()
-				delete(peer.Slidingw.FenetreSended, key)
-				delete(FenetreSended, key)
-				peer.Slidingw.Mu.Unlock()
-
-				//log.Println("after chanRP")
-
-				_, ok := TabWaitAcksCourant[key]
-				if ok {
-					if CWND < Seuil {
-						CWND++
-					} else {
-						countACKS++
-						if countACKS == int(CWND) {
-							CWND++
+					if ok1 {
+						ChanRp <- &utils.Reply{
+							Data:    rp.Data,
+							Timeout: false,
 						}
-					}
-					threadcount--
-				}
-				//log.Println("receive data total rq receive", countRqreci, "total ACKreceive", countACKSrec, "threadlancer", threadcount)
-			} else {
-				//log.Println("ignorer msg id ", key, "typemsg", rp.Data[4])
-			}
-
-		case rq := <-timeout:
-			key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
-
-			if rq.RTT >= utils.RTTseuil {
-
-				peer.Slidingw.Mu.Lock()
-				ChanRp, ok := peer.Slidingw.FenetreSended[key]
-				peer.Slidingw.Mu.Unlock()
-
-				if ok {
-					select {
-					case ChanRp <- &utils.Reply{
-						Timeout: true,
-					}:
-						log.Println("timeout send")
-					default:
-						log.Println("timeout can't send")
+						countACKSrec++
+					} else {
 
 					}
+
+					peer.Slidingw.Mu.Lock()
+					delete(peer.Slidingw.FenetreSended, key)
+					delete(FenetreSended, key)
+					peer.Slidingw.Mu.Unlock()
+
+					//log.Println("after chanRP")
+
+					_, ok := TabWaitAcksCourant[key]
+					if ok {
+						if CWND < Seuil {
+							CWND++
+						} else {
+							countACKS++
+							if countACKS == int(CWND) {
+								CWND++
+							}
+						}
+						threadcount--
+					}
+					//log.Println("receive data total rq receive", countRqreci, "total ACKreceive", countACKSrec, "threadlancer", threadcount)
 				} else {
-					log.Println("PLUS DE CHANEL RTT SEUIL")
+					//log.Println("ignorer msg id ", key, "typemsg", rp.Data[4])
 				}
-
-				peer.Slidingw.Mu.Lock()
-				delete(peer.Slidingw.FenetreSended, key)
-				delete(FenetreSended, key)
-				peer.Slidingw.Mu.Unlock()
 				continue
-			} else {
+
+			default:
+
+			}
+			break
+		}
+
+		// verifier le timer pour voir s'il y a besoin d'une retransmission
+
+		for {
+
+			select {
+			case rq := <-timeout:
 				key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
 
-				peer.Slidingw.Mu.Lock()
-				_, ok := peer.Slidingw.FenetreSended[key]
-				peer.Slidingw.Mu.Unlock()
+				if rq.RTT >= utils.RTTseuil {
 
-				if ok {
-					TabToSend = append(TabToSend, rq)
-				}
-				_, ok = TabWaitAcksCourant[key]
-				if ok {
-					threadcount = 0
-					TabWaitAcksCourant = make(map[string]bool)
-					Seuil = Seuil / 2
-					CWND = utils.MSS
-				}
+					peer.Slidingw.Mu.Lock()
+					ChanRp, ok := peer.Slidingw.FenetreSended[key]
+					peer.Slidingw.Mu.Unlock()
 
+					if ok {
+						select {
+						case ChanRp <- &utils.Reply{
+							Timeout: true,
+						}:
+							log.Println("timeout send")
+						default:
+							log.Println("timeout can't send")
+
+						}
+					} else {
+						log.Println("PLUS DE CHANEL RTT SEUIL")
+					}
+
+					peer.Slidingw.Mu.Lock()
+					delete(peer.Slidingw.FenetreSended, key)
+					delete(FenetreSended, key)
+					peer.Slidingw.Mu.Unlock()
+
+				} else {
+					key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
+
+					peer.Slidingw.Mu.Lock()
+					_, ok := peer.Slidingw.FenetreSended[key]
+					peer.Slidingw.Mu.Unlock()
+
+					if ok {
+						TabToSend = append(TabToSend, rq)
+					}
+					_, ok = TabWaitAcksCourant[key]
+					if ok {
+						threadcount = 0
+						TabWaitAcksCourant = make(map[string]bool)
+						Seuil = Seuil / 2
+						CWND = utils.MSS
+					}
+
+				}
+				//log.Println(" len(tab):", len(TabToSend), "count:", count, "threadcount", threadcount, "threadglobal", threadGlobal)
+				//log.Println("timeout : CWND", CWND)
+
+			default:
 			}
-			//log.Println(" len(tab):", len(TabToSend), "count:", count, "threadcount", threadcount, "threadglobal", threadGlobal)
-			//log.Println("timeout : CWND", CWND)
-
-		default:
+			break
 
 		}
 
@@ -1361,7 +1371,7 @@ func lancerTimer(msgThread *utils.RequestS, timeout chan *utils.RequestS, Stop c
 			log.Println("RTT reach seuil , stop")
 		}
 		timeout <- msgThread
-		log.Println("timeout Signal envoie ", binary.BigEndian.Uint32(msgThread.Rq[0:4]))
+		//log.Println("timeout Signal envoie ", binary.BigEndian.Uint32(msgThread.Rq[0:4]))
 
 	case <-Stop:
 		//log.Println("stop thread")

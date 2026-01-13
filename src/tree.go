@@ -194,7 +194,6 @@ func CreateNode(filename string) *utils.Node {
 		tabNode := make([]*utils.Node, totalBig)
 		if utils.DebugGlobal {
 			fmt.Println("Totalbig ", totalBig)
-
 		}
 
 		sizenode := chunkBig
@@ -278,11 +277,16 @@ func TabToNode(tabNode []*utils.Node) []*utils.Node {
 
 func NodeToFic(peer *utils.Peer, root *utils.Node, filename string) {
 	// test de creation du file downloads
-	if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
+	/*if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
 		os.Mkdir("Downloads/"+peer.Name, 0755)
 	}
 
 	file, err := os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+	if err != nil {
+		log.Fatal(err)
+	}*/
+
+	file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -767,4 +771,83 @@ func GetNameEntry(value []byte, entries map[string]([]byte)) {
 		hash := value[i+32 : i+64]
 		entries[entryname] = hash
 	}
+}
+
+func GetNbrNode(node *utils.Node) int {
+	count := 0
+
+	stack := []*utils.Node{node}
+
+	for len(stack) > 0 {
+		curr := stack[0]
+		stack = stack[1:]
+		stack = append(stack, curr.Childrens...)
+		count += len(curr.Childrens)
+	}
+	return count
+
+}
+
+// comme si pwd ,il y a une forte de chances que
+// les futures requetes demandent le meme node ou les enfants de ce node
+var currNode *utils.Node
+
+func SearchHashAux(hash []byte, root *utils.Node) *utils.Node {
+	if root.Type == utils.BIG || root.Type == utils.BIGDIRECTORY {
+		for i := 0; i < len(root.Content); i += 32 {
+			if bytes.Equal(hash, root.Content[i:i+32]) {
+				currNode = root
+				return root.Childrens[i%32]
+			}
+		}
+	} else if root.Type == utils.DIRECTORY {
+		log.Println("dir taille", len(root.Childrens))
+		log.Println("hash len(hash)%64", len(root.Content)/64)
+		for i := 0; i < len(root.Content); i += 64 {
+			if bytes.Equal(hash, root.Content[i+32:i+64]) {
+				currNode = root
+				return root.Childrens[i%64]
+			}
+		}
+	} else {
+		return nil
+	}
+
+	//fmt.Println(root)
+	//fmt.Println(root.Content)
+
+	var wg sync.WaitGroup
+	rs := make([]*utils.Node, len(root.Childrens))
+	for i := 0; i < len(root.Childrens); i++ {
+		if root.Childrens[i].Type == utils.BIG || root.Childrens[i].Type == utils.BIGDIRECTORY ||
+			root.Childrens[i].Type == utils.DIRECTORY {
+			wg.Add(1)
+			go func(j int, n *utils.Node) {
+				defer wg.Done()
+				rs[j] = SearchHashAux(hash, n)
+			}(i, root.Childrens[i])
+		}
+	}
+	wg.Wait()
+	for _, r := range rs {
+		if r != nil {
+			return r
+		}
+	}
+	return nil
+
+}
+
+func SearchHash(hash []byte) *utils.Node {
+	if currNode == nil {
+		currNode = utils.Root
+	}
+	//fmt.Printf("start of searchHash currnode %v\n", currNode)
+	r1 := SearchHashAux(hash, currNode)
+	if r1 == nil {
+		r2 := SearchHashAux(hash, utils.Root)
+		return r2
+	}
+	return r1
+
 }
