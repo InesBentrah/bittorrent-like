@@ -105,7 +105,7 @@ const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
 const RTTi int = 2
-const RTTseuil int = 30
+const RTTseuil int = 10
 
 var Server *Peer = nil
 var AddrServeur net.Addr = nil
@@ -113,7 +113,7 @@ var Username string
 var Root *Node = nil
 
 var MuPeerC sync.Mutex
-var PeersConnected map[string]Peer = make(map[string]Peer)
+var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 var Channels []*Channel = nil
 
@@ -131,3 +131,8 @@ const ThreadDebug = false
 const DebugGlobal = false
 
 const InteractionTerminal = false
+
+var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
+var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
+
+var ConnCommu *net.UDPConn = nil

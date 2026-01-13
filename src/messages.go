@@ -15,7 +15,7 @@ import (
 
 var OkSend chan bool = make(chan bool, utils.FenetreSize)
 
-func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, request []byte) ([]byte, int) {
+func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.PublicKey, okreply func(uint8) bool, getrequest func() []byte) ([]byte, int) {
 	if utils.DebugGlobal {
 		fmt.Println("*** SendRequest ***")
 
@@ -30,6 +30,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	if ok {
 		value.ExpireTime = time.Now().Add(5 * time.Minute)
 	}
+	request := getrequest()
 
 	id := binary.BigEndian.Uint32(request[:4])
 
@@ -39,6 +40,12 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 	utils.MuFS.Lock()
 	utils.FenetreSended[key] = ReplyCh
 	utils.MuFS.Unlock()
+
+	peer, okConnect := utils.GetPeer(destAddr.String())
+	if okConnect {
+		peer.ExpireTime = time.Now().Add(5 * time.Minute)
+	}
+
 	for {
 		if utils.DebugGlobal {
 			fmt.Println("(SendRequest) avant WriteTo")
@@ -75,30 +82,46 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				return nil, -1
 			} else {
 				RTT = RTT * 2
+				// supprimer l'ancien channel de reponse
+				utils.MuFS.Lock()
+				delete(utils.FenetreSended, key)
+				utils.MuFS.Unlock()
+
+				// regenerer un autre id
+
+				request = getrequest()
+
+				id := binary.BigEndian.Uint32(request[:4])
+
+				idstr = fmt.Sprintf("%d", id)
+				key = idstr + ":" + destAddr.String()
+				ReplyCh = make(chan utils.Datagramme)
+				utils.MuFS.Lock()
+				utils.FenetreSended[key] = ReplyCh
+				utils.MuFS.Unlock()
+
 				fmt.Println("retransmission ")
 				continue
 			}
 
 		}
 
-		//TO IMPLEMENT
-
 		idReply := binary.BigEndian.Uint32(buffer[0:4])
 		idRq := binary.BigEndian.Uint32(request[0:4])
 		typemsg := buffer[4]
 		length := binary.BigEndian.Uint16(buffer[5:7])
 		switch typemsg {
-
 		// if HelloReply
 		case utils.HelloReply, utils.RootReply, utils.NatTraversalRequest2,
 			utils.NoDataReply:
-			fmt.Println("==>> Reception d'un HelloReply / RootReply / NatTraversalRequest2 / NoDataReply")
+			log.Println("==>> Reception d'un HelloReply / RootReply / NatTraversalRequest2 / NoDataReply")
+			log.Println(" SendRequest : typemsg", typemsg)
+
 			if utils.DebugGlobal {
 				fmt.Println("==>> Reception d'un HelloReply / RootReply / NatTraversalRequest2 / NoDataReply")
 				fmt.Println(" SendRequest : id recu", idReply)
 				fmt.Println(" SendRequest : id envoyé", idRq)
 				fmt.Println(" SendRequest : len msg", length)
-				fmt.Println(" SendRequest : typemsg", typemsg)
 			}
 
 			if len(buffer) != (7 + int(length) + 64) {
@@ -119,12 +142,12 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 		//PingReply
 		case utils.PingReply:
-			fmt.Println("==>> Reception d'un PingReply ")
+			log.Println("==>> Reception d'un PingReply ")
 			return buffer, len(buffer)
 
 		case utils.DataReply:
-			fmt.Println("==>> Reception d'un DataReply")
-			fmt.Println("len(buffer)", len(buffer), "length donné ", length)
+			log.Println("==>> Reception d'un DataReply")
+			log.Println("len(buffer)", len(buffer), "length donné ", length)
 
 			data := buffer[7+32 : 7+length]
 
@@ -150,7 +173,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return buffer, len(buffer)
 
 		case utils.ReplyError:
-			fmt.Println("==>> Reception d'un ErrorReply")
+			log.Println("==>> Reception d'un ErrorReply")
 			log.Println("Message Error", buffer[7+length:])
 
 			return nil, -1
@@ -183,80 +206,83 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 }
 func SendHelloRequest(con *net.UDPConn, destname string, destAddr string, destPublicKey *ecdsa.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
-	if utils.DebugGlobal {
-		log.Println("*** SEND HELLOREQUEST ***")
-	}
+	log.Println("*** SEND HELLOREQUEST ***")
+
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
 		log.Println("netResolveUDPAddr", err)
 		return nil
 	}
 
-	id := utils.GenereNewID()
-	helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, utils.Username, privateKey)
+	getRequest := func() []byte {
+		id := utils.GenereNewID()
+		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, utils.Username, privateKey)
+		return helloRq
+	}
+
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.HelloReply
 	}
 	// faire la queue
 	OkSend <- true
-	fmt.Println(len(helloRq))
-	data, _ := SendRequest(con, destAddrUDP, destPublicKey, okreply, helloRq)
-	// Peut importe si le sendRequest est reussi ou pas ( car la retransmission est déja fait )
-	// à la fin de l'appel de sendRequest on considère que le request est terminé .
-	// liberer l'espace
-
+	data, _ := SendRequest(con, destAddrUDP, destPublicKey, okreply, getRequest)
 	<-OkSend
 	return data
 
 }
 
 func SendPingRequest(conn *net.UDPConn, destAddr string) []byte {
-	if utils.DebugGlobal {
-		log.Println("*** SEND PINGREQUEST ***")
-	}
+	log.Println("*** SEND PINGREQUEST ***")
 
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
 		log.Println("netResolveUDPAddr", err)
 		return nil
 	}
-	id := utils.GenereNewID()
-	pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
+	getRequest := func() []byte {
+
+		id := utils.GenereNewID()
+		pingRq := utils.GetPing(binary.BigEndian.Uint32(id), false)
+		return pingRq
+	}
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
 
 	OkSend <- true
-	data, _ := SendRequest(conn, destAddrUDP, nil, okreply, pingRq)
+	data, _ := SendRequest(conn, destAddrUDP, nil, okreply, getRequest)
 	<-OkSend
 	return data
 }
 
 func SendRootRequest(conn *net.UDPConn, destAddr string, destPublicKey *ecdsa.PublicKey) ([]byte, int) {
-	if utils.DebugGlobal {
-		fmt.Println("*** SendRootRequest ***")
-	}
+	log.Println("*** SendRootRequest ***")
 
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
 		log.Println("Error netResolveUDPAddr", err)
 		return []byte{0}, -1
 	}
-	id := utils.GenereNewID()
-	RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false, nil)
+
+	getRequest := func() []byte {
+
+		id := utils.GenereNewID()
+		RootRq := utils.GetRoot(binary.BigEndian.Uint32(id), false, nil)
+		return RootRq
+	}
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.RootReply
 	}
+
 	OkSend <- true
-	data, n := SendRequest(conn, destAddrUDP, destPublicKey, okreply, RootRq)
+	data, n := SendRequest(conn, destAddrUDP, destPublicKey, okreply, getRequest)
 	<-OkSend
 	return data, n
 }
 
 func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPublicKey *ecdsa.PublicKey) ([]byte, int) {
-	if utils.DebugGlobal {
-		fmt.Println("*** SendDatumRequest ***")
-	}
+	log.Println("*** SendDatumRequest ***")
+
 	destAddrUDP, err := net.ResolveUDPAddr("udp", destAddr)
 	if err != nil {
 		log.Println("netResolveUDPAddr", err)
@@ -265,29 +291,26 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPubli
 	okreply := func(codeReply uint8) bool {
 		return codeReply == 132 || codeReply == 133
 	}
-	id := utils.GenereNewID()
-	// il se peut qu'il n'existe pas
+
 	peer := utils.FindPeer(destAddr)
 	if peer == nil {
 		return nil, -1
 	} else {
-		DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, utils.Node{}, hash, peer.CryptoKey)
+		getRequest := func() []byte {
+			id := utils.GenereNewID()
+			DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, utils.Node{}, hash, peer.CryptoKey)
+			return DatumRq
+		}
 		OkSend <- true
-		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, DatumRq)
+		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, getRequest)
 		<-OkSend
-		//fmt.Println("data : ", data)
 		return data, x
 	}
 
 }
 
 func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *ecdsa.PrivateKey) []byte {
-	if utils.DebugGlobal {
-		fmt.Println("*** SendNatTraversalRequest ***")
-	}
-
-	id := utils.GenereNewID()
-	// idstr := fmt.Sprintf("%d",binary.BigEndian.Uint32(id))
+	log.Println("*** SendNatTraversalRequest ***")
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == 128
@@ -295,28 +318,33 @@ func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *e
 
 	serverUDPAddr, _ := net.ResolveUDPAddr("udp", utils.AddrServeur.String())
 
-	natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), false, (peerAddr.(*net.UDPAddr).IP.To4() != nil), peerAddr.(*net.UDPAddr).IP.String(), uint16(peerAddr.(*net.UDPAddr).Port))
+	getRequest := func() []byte {
+		id := utils.GenereNewID()
+		natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), false, (peerAddr.(*net.UDPAddr).IP.To4() != nil), peerAddr.(*net.UDPAddr).IP.String(), uint16(peerAddr.(*net.UDPAddr).Port))
+		return utils.SignMessage(natTraversal, privateKey)
+	}
 	OkSend <- true
-	data, _ := SendRequest(conn, serverUDPAddr, nil, okreply, utils.SignMessage(natTraversal, privateKey))
+	data, _ := SendRequest(conn, serverUDPAddr, nil, okreply, getRequest)
 	<-OkSend
 	return data
 }
 
 func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
-	if utils.DebugGlobal {
-		fmt.Println("*** SendSecretRequest ***")
-	}
+	log.Println("*** SendSecretRequest ***")
 
-	id := utils.GenereNewID()
-	secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto)
+	getRequest := func() []byte {
+		id := utils.GenereNewID()
+		secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto)
+		return secret
+	}
 	dstAddrUDP, _ := net.ResolveUDPAddr("udp", senderAddr.String())
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == 7
 	}
-	OkSend <- true
 
-	_, n := SendRequest(conn, dstAddrUDP, utils.FindPeer(senderAddr.String()).Key, okreply, secret)
+	OkSend <- true
+	_, n := SendRequest(conn, dstAddrUDP, utils.FindPeer(senderAddr.String()).Key, okreply, getRequest)
 	<-OkSend
 	return n
 }
@@ -342,6 +370,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 
 		//HelloRquest
 	case utils.HelloRequest:
+
 		return SendHelloReply(conn, senderAddr, data, privateKey)
 
 	//RootRequest
@@ -457,15 +486,18 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
 	}
 
-	newPeer :=
-		utils.Peer{
-			Name:         string(sendername),
-			Key:          peerPublicKey,
-			Adresse:      senderAddr.String(),
-			Intermediary: true,
-			ExpireTime:   time.Now().Add(5 * time.Minute),
-		}
-	utils.AddPeerConnected(&newPeer)
+	if string(sendername) != utils.ServerName {
+		newPeer :=
+			utils.Peer{
+				Name:         string(sendername),
+				Key:          peerPublicKey,
+				Adresse:      senderAddr.String(),
+				Intermediary: true,
+				ExpireTime:   time.Now().Add(5 * time.Minute),
+			}
+		utils.AddPeerConnected(&newPeer)
+
+	}
 
 	return 1
 }
@@ -479,7 +511,9 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 		return -1
 	}
 
-	rootReply := utils.GetRoot(id, true, utils.GetHashOfNode(*utils.Root))
+	hash := utils.GetHashOfNode(*utils.Root)
+	fmt.Printf("hash to reply", hash)
+	rootReply := utils.GetRoot(id, true, hash)
 
 	if utils.DebugGlobal {
 		fmt.Println("Hash envoyé : ", utils.GetHashOfNode(*utils.Root))
@@ -508,7 +542,10 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		return -1
 	}
 
-	fmt.Println("Hash demandé : ", data[7:39])
+	if utils.DebugGlobal {
+		fmt.Println("Hash demandé : ", data[7:39])
+
+	}
 	node, ty := SearchFromHash(utils.Root, data[7:39], peer)
 
 	if ty == -1 {
@@ -517,11 +554,14 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 	} else {
 		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
 
-		fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
-		fmt.Println("code : ", DatumReply[4])
-		fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
-		fmt.Println("hash : ", DatumReply[7:39])
-		fmt.Println("type de noeud : ", int(DatumReply[39]))
+		if utils.DebugGlobal {
+			fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
+			fmt.Println("code : ", DatumReply[4])
+			fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
+			fmt.Println("hash : ", DatumReply[7:39])
+			fmt.Println("type de noeud : ", int(DatumReply[39]))
+		}
+
 		if len(DatumReply) > 40 {
 			fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
 
@@ -600,7 +640,6 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 	SendPingReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]))
 
 	// envoye de la requete à B
-	id := utils.GenereNewID()
 	len := binary.BigEndian.Uint16(data[5:7])
 	peerAddrIP := data[7 : 7+(len-2)]
 	peerAddrIPStr := fmt.Sprintf("%d.%d.%d.%d", peerAddrIP[0], peerAddrIP[1], peerAddrIP[2], peerAddrIP[3])
@@ -610,13 +649,19 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 	peerAddr := fmt.Sprintf("%s:%s", peerAddrIPStr, peerAddrPortStr)
 	peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
 
-	natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To4() != nil), peerAddrIPStr, uint16(peerAddrUDP.Port))
-	<-OkSend
+	getRequest := func() []byte {
 
+		id := utils.GenereNewID()
+		natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To4() != nil), peerAddrIPStr, uint16(peerAddrUDP.Port))
+		return natTraversal
+	}
 	okreply := func(codeReply uint8) bool {
 		return codeReply == 128
 	}
-	res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, natTraversal)
+	OkSend <- true
+	res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, getRequest)
+
+	<-OkSend
 	return res
 }
 
@@ -681,25 +726,25 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 
 	id := utils.GenereNewID()
 	peer := utils.FindPeer(destAddr)
-	buf := make([]byte, len(message)+len(utils.Username)+3)
-	copy(buf, append([]byte(utils.Username+" : "), message...))
 
-	if peer.CryptoKey == nil {
-		fmt.Println("CryptoKey nul...Impossible de continuer")
-		return nil
+	getRequest := func() []byte {
+		buf := make([]byte, len(message)+len(utils.Username)+3)
+		copy(buf, append([]byte(utils.Username+" : "), message...))
+
+		if peer.CryptoKey == nil {
+			fmt.Println("CryptoKey nul...Impossible de continuer")
+			return nil
+		}
+
+		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, false, privateKey, utils.CryptoKeys.PublicKeyCrypto)
+		return rq
 	}
-
-	rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, false, privateKey, utils.CryptoKeys.PublicKeyCrypto)
-
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
 	// faire la queue
 	OkSend <- true
-	data, _ := SendRequest(conn, destAddrUDP, nil, okreply, rq)
-	// Peut importe si le sendRequest est reussi ou pas ( car la retransmission est déja fait )
-	// à la fin de l'appel de sendRequest on considère que le request est terminé .
-	// liberer l'espace
+	data, _ := SendRequest(conn, destAddrUDP, nil, okreply, getRequest)
 	<-OkSend
 
 	if len(peer.Chat) <= 59 {
@@ -712,17 +757,6 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 
 	return data
 
-	/*
-
-
-		id := utils.GenereNewID()
-		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, utils.Username, privateKey)
-		okreply := func(codeReply uint8) bool {
-			return codeReply == utils.HelloReply
-		}
-
-	*/
-
 }
 
 func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.PrivateKey) []byte {
@@ -731,7 +765,11 @@ func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.
 	}
 
 	id := utils.GenereNewID()
-	rq := utils.GetChannel(binary.BigEndian.Uint32(id), false, true, channelName, utils.Username, privateKey)
+	getRequest := func() []byte {
+		rq := utils.GetChannel(binary.BigEndian.Uint32(id), false, true, channelName, utils.Username, privateKey)
+		return rq
+	}
+
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
@@ -746,7 +784,7 @@ func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.
 		}
 
 		OkSend <- true
-		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
 		<-OkSend
 	}
 
@@ -756,7 +794,10 @@ func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.
 func SendExpulsionChannel(conn *net.UDPConn, channelName string, peerExpulsed string, privateKey *ecdsa.PrivateKey) []byte {
 
 	id := utils.GenereNewID()
-	rq := utils.GetChannel(binary.BigEndian.Uint32(id), false, false, channelName, peerExpulsed, privateKey)
+	getRequest := func() []byte {
+		rq := utils.GetChannel(binary.BigEndian.Uint32(id), false, false, channelName, peerExpulsed, privateKey)
+		return rq
+	}
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
@@ -770,7 +811,7 @@ func SendExpulsionChannel(conn *net.UDPConn, channelName string, peerExpulsed st
 			return nil
 		}
 		OkSend <- true
-		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
 		<-OkSend
 	}
 
@@ -783,7 +824,10 @@ func SendJoinChannel(conn *net.UDPConn, channelName string, peerAdded string, pr
 	}
 
 	id := utils.GenereNewID()
-	rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, true, channelName, peerAdded, privateKey)
+	getRequest := func() []byte {
+		rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, true, channelName, peerAdded, privateKey)
+		return rq
+	}
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
@@ -797,7 +841,7 @@ func SendJoinChannel(conn *net.UDPConn, channelName string, peerAdded string, pr
 			return nil
 		}
 		OkSend <- true
-		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
 		<-OkSend
 	}
 
@@ -810,7 +854,11 @@ func SendExitChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.Pr
 	}
 
 	id := utils.GenereNewID()
-	rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, false, channelName, utils.Username, privateKey)
+	getRequest := func() []byte {
+		rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, false, channelName, utils.Username, privateKey)
+		return rq
+	}
+
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
@@ -824,7 +872,7 @@ func SendExitChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.Pr
 			return nil
 		}
 		OkSend <- true
-		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
 		<-OkSend
 	}
 
@@ -852,10 +900,12 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, p
 			return nil
 		}
 
-		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), channel.Peers[i].CryptoKey, true, privateKey, utils.CryptoKeys.PublicKeyCrypto)
-
+		getRequest := func() []byte {
+			rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), channel.Peers[i].CryptoKey, true, privateKey, utils.CryptoKeys.PublicKeyCrypto)
+			return rq
+		}
 		OkSend <- true
-		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, rq)
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
 		<-OkSend
 	}
 
@@ -884,12 +934,15 @@ func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, private
 		return codeReply == utils.PingReply
 	}
 
-	var DatumReply []byte
-	if ty == -1 {
-		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, *node, nil, nil), privateKey)
-		fmt.Println("Hash unknown !!!")
-	} else {
-		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
+	getRequest := func() []byte {
+		var DatumReply []byte
+		if ty == -1 {
+			DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, *node, nil, nil), privateKey)
+			fmt.Println("Hash unknown !!!")
+		} else {
+			DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
+		}
+		return DatumReply
 	}
 
 	channel := utils.FindChannelByName(channelName)
@@ -902,7 +955,7 @@ func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, private
 		}
 
 		OkSend <- true
-		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, DatumReply)
+		data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
 		<-OkSend
 	}
 	return 0
@@ -954,8 +1007,6 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 
 	for {
 
-		time.Sleep(3 * time.Minute)
-
 		if SendPingRequest(conn, destAddr) != nil {
 			if utils.DebugGlobal {
 				log.Println("succed : keepalive")
@@ -966,6 +1017,8 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 			}
 
 		}
+
+		time.Sleep(3 * time.Minute)
 
 	}
 
@@ -986,4 +1039,130 @@ func NATTraversal(conn *net.UDPConn, peerAddr string, privateKey *ecdsa.PrivateK
 
 	return true
 	// *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+}
+
+func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
+	if utils.DebugGlobal {
+		fmt.Println("*** HANDSHAKE ***")
+	}
+	peerAddress := GetPeerAdresses(peerName)
+	for i, item := range peerAddress {
+		fmt.Println(i, ":", item)
+	}
+	if len(peerAddress) <= 1 {
+		log.Println(peerName + ": " + "hasn't register adresses")
+		return false, ""
+	}
+
+	// TO GET PUBLIC KEY
+	key := GetCryptographickeys(peerName)
+	if key == nil {
+		fmt.Println("key nil", key)
+		return false, ""
+	}
+	peerPublicKey := utils.ParsePublicKey(key)
+
+	// Envoi HelloRequest. Comme on est en UDP ,
+	// une mécanisme de retransmission  est implémenté en backoff exponentielle
+	// Mais qu'il faut aussi mettre des mecanisme si on recoit d'autre requete lorsqu'on attends de recevoir le reply
+
+	var peerAddr string
+	for _, item := range peerAddress {
+		if item == "" {
+			log.Println(peerName + " adresses : NO ONE IS reacheable ")
+			return false, ""
+		} else {
+
+			if peerName != utils.ServerName {
+				NATTraversal(conn, item, utils.PrivateKey)
+			}
+			if SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey) != nil {
+				peerAddr = item
+				break
+			}
+
+		}
+	}
+	if peerName == utils.ServerName {
+		<-utils.OkHelloRequestServer
+	}
+
+	peer, ok := utils.GetPeer(peerAddr)
+	if !ok {
+		newPeer := utils.Peer{
+			Name:       peerName,
+			Key:        peerPublicKey,
+			Adresse:    peerAddr,
+			ExpireTime: time.Now().Add(5 * time.Minute),
+		}
+		utils.AddPeerConnected(&newPeer)
+		go KeepAlive(conn, peerAddr)
+		if utils.DebugGlobal {
+			fmt.Println("lancer KeepAlive")
+		}
+	} else {
+		peer.ExpireTime = time.Now().Add(5 * time.Minute)
+	}
+
+	return true, peerAddr
+}
+
+func ThreadListener(conn *net.UDPConn) {
+	log.Println("*** ThreadListener ***")
+
+	for {
+		buffer := make([]byte, 1500)
+		n, srcAddr, err := conn.ReadFrom(buffer)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if utils.DebugGlobal {
+			log.Println("****ThreadListener*******")
+			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
+			log.Println("ThreadListener", "type msg ", buffer[4])
+
+		}
+		if buffer[4] == utils.ReplyError {
+			fmt.Println("Erreur reçu :", string(buffer[7:]))
+			continue
+		}
+
+		typemsg := buffer[4]
+		// si il est un resquest
+		if utils.ThreadDebug {
+			fmt.Println("(ThreadListener) Listener n to send ", n)
+		}
+		data := utils.Datagramme{Data: buffer[:n], SenderAddr: srcAddr, Size: n}
+		if typemsg < 128 {
+			utils.ChListenToWriteHandlerRequest <- data
+
+		} else {
+			idstr := fmt.Sprintf("%d", binary.BigEndian.Uint32(buffer[0:4]))
+			key := idstr + ":" + srcAddr.String()
+			utils.MuFS.Lock()
+			chanReply, ok := utils.FenetreSended[key]
+			utils.MuFS.Unlock()
+			if ok {
+				log.Println("Thread Listen send Reply")
+				chanReply <- data
+			}
+
+		}
+
+	}
+
+}
+
+func ThreadHandlerRquest(conn *net.UDPConn) {
+	for {
+		data := <-utils.ChListenToWriteHandlerRequest
+		if utils.ThreadDebug {
+			fmt.Println("ThreadHandlerRequest", len(data.Data))
+		}
+		go func(rq utils.Datagramme) {
+			HandleRequest(conn, data.SenderAddr, data.Data, utils.PrivateKey)
+
+		}(data)
+	}
+
 }

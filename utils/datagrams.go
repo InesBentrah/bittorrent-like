@@ -32,19 +32,21 @@ func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) 
 }
 
 func GetRoot(id uint32, reply bool, data []byte) []byte {
-	msg := make([]byte, 4+1+2+32)
 
-	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
+		msg := make([]byte, 4+1+2+32)
+		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = uint8(RootReply)
+		binary.BigEndian.PutUint16(msg[5:7], 32)
 		copy(msg[7:], data)
+		return msg
 	} else {
+		msg := make([]byte, 4+1+2)
+		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = uint8(RootRequest)
+		return msg
 	}
 
-	binary.BigEndian.PutUint16(msg[5:7], uint16(32))
-
-	return msg
 }
 
 func GetPing(id uint32, reply bool) []byte {
@@ -64,7 +66,6 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, k
 	if reply && accept {
 		lValue := len(node.Content)
 		msg := make([]byte, 7+32+1+lValue)
-		fmt.Println("len msg ", msg)
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = DataReply
