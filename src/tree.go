@@ -586,7 +586,7 @@ func PrintArbre(root *utils.Node) {
 		currp := stackS[0]
 		stackS = stackS[1:]
 
-		fmt.Println("dic ", currp)
+		fmt.Println("dic ", currp, "typenode", curr.Type)
 		if curr.Type == utils.DIRECTORY {
 			entries := make(map[string][]byte)
 			GetNameEntry(curr.Content, entries)
@@ -598,18 +598,22 @@ func PrintArbre(root *utils.Node) {
 				if node.Type == utils.DIRECTORY {
 					stack = append(stack, node)
 					name := string(curr.Content[i*64 : i*64+32])
-
 					stackS = append(stackS, currp+"/"+name)
 				} else if node.Type == utils.BIGDIRECTORY {
 					stack = append(stack, node)
 					name := string(curr.Content[i*64 : i*64+32])
 					stackS = append(stackS, currp+"/"+name+"(big-dir)")
 				}
+
+				fmt.Println("same hash[i*64:] == gethashnode(node)?", bytes.Equal(curr.Content[i*64+32:(i+1)*64], utils.GetHashOfNode(*node)))
+
 			}
 		} else if curr.Type == utils.BIGDIRECTORY {
-			for _, node := range curr.Childrens {
+			for i, node := range curr.Childrens {
 				stack = append(stack, node)
 				stackS = append(stackS, currp)
+				fmt.Println("same hash[i*32:] == gethashnode(node)?", bytes.Equal(curr.Content[i*32:(i+1)*32], utils.GetHashOfNode(*node)))
+
 			}
 
 		}
@@ -680,12 +684,13 @@ func parcourirArborescence(path string) *utils.Node {
 				node = CreateNode(path + "/" + entry.Name())
 			}
 			children = append(children, node)
+
 			nameFormatted := make([]byte, 32)
 			copy(nameFormatted, []byte(entry.Name()))
 			hash := utils.GetHashOfNode(*node)
 
-			hashTab = append(hashTab, nameFormatted...)
-			hashTab = append(hashTab, hash...)
+			entry := append(nameFormatted, hash...)
+			hashTab = append(hashTab, entry...)
 
 		}
 
@@ -727,11 +732,12 @@ func parcourirArborescence(path string) *utils.Node {
 						node = CreateNode(path + "/" + entry.Name())
 					}
 					childrent = append(childrent, node)
+
 					nameFormatted := make([]byte, 32)
 					copy(nameFormatted, []byte(entry.Name()))
 					hash := utils.GetHashOfNode(*node)
-					hashTabt = append(hashTabt, nameFormatted...)
-					hashTabt = append(hashTabt, hash...)
+					entry := append(nameFormatted, hash...)
+					hashTabt = append(hashTabt, entry...)
 
 				}
 
@@ -752,7 +758,6 @@ func parcourirArborescence(path string) *utils.Node {
 		root := &utils.Node{
 			Type: utils.BIGDIRECTORY,
 		}
-
 		for _, children := range tabDir {
 			root.Childrens = append(root.Childrens, children)
 			h := utils.GetHashOfNode(*children)
@@ -794,19 +799,22 @@ var currNode *utils.Node
 
 func SearchHashAux(hash []byte, root *utils.Node) *utils.Node {
 	if root.Type == utils.BIG || root.Type == utils.BIGDIRECTORY {
-		for i := 0; i < len(root.Content); i += 32 {
-			if bytes.Equal(hash, root.Content[i:i+32]) {
+		for i, node := range root.Childrens {
+			if bytes.Equal(hash, root.Content[i*32:(i+1)*32]) {
 				currNode = root
-				return root.Childrens[i%32]
+				//log.Println("dans Big our bigDir")
+				//log.Println("found")
+				//log.Println("node est hash == same ? ", bytes.Equal(root.Content[i*32:(i+1)*32], utils.GetHashOfNode(*node)))
+				return node
 			}
 		}
 	} else if root.Type == utils.DIRECTORY {
-		log.Println("dir taille", len(root.Childrens))
-		log.Println("hash len(hash)%64", len(root.Content)/64)
-		for i := 0; i < len(root.Content); i += 64 {
-			if bytes.Equal(hash, root.Content[i+32:i+64]) {
+		for i, node := range root.Childrens {
+			if bytes.Equal(hash, root.Content[i*64+32:(i+1)*64]) {
 				currNode = root
-				return root.Childrens[i%64]
+				//log.Println("found")
+				//log.Println("node est hash == same ? ", bytes.Equal(root.Content[i*64+32:(i+1)*64], utils.GetHashOfNode(*node)))
+				return node
 			}
 		}
 	} else {
@@ -844,10 +852,14 @@ func SearchHash(hash []byte) *utils.Node {
 	}
 
 	hashroot := utils.GetHashOfNode(*utils.Root)
-	fmt.Println("hash target :,", hash, len(hash), "hash root", hashroot, len(hashroot))
+	//fmt.Println("hash target :,", hash, len(hash), "hash root", hashroot, len(hashroot))
 
 	if bytes.Equal(hashroot, hash) {
 		return utils.Root
+	}
+	hashcurr := utils.GetHashOfNode(*currNode)
+	if bytes.Equal(hash, hashcurr) {
+		return currNode
 	}
 
 	//fmt.Printf("start of searchHash currnode %v\n", currNode)

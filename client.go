@@ -377,9 +377,18 @@ func main() {
 		log.Fatal("ListenAndServe: ", err)
 	} else {
 		utils.Root = src.CreateTreeFromDir()
+		//src.PrintArbre(utils.Root)
 
 		gui.GuiTerminal()
-
+		/*node := src.SearchHash([]byte{76, 152,
+			209, 68, 8, 94, 228, 84, 134, 161,
+			231, 255, 82, 91, 237, 71, 126, 5, 44, 167, 50,
+			32, 140, 194,
+			90, 162,
+			102, 76,
+			227, 146, 21, 146})
+		fmt.Println(node == utils.Root, "le type de ", node.Type)*/
+		//testVitesseRecherche()
 	}
 
 }
