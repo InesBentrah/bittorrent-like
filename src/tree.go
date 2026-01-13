@@ -842,7 +842,10 @@ func SearchHash(hash []byte) *utils.Node {
 	if currNode == nil {
 		currNode = utils.Root
 	}
+
 	hashroot := utils.GetHashOfNode(*utils.Root)
+	fmt.Println("hash target :,", hash, len(hash), "hash root", hashroot, len(hashroot))
+
 	if bytes.Equal(hashroot, hash) {
 		return utils.Root
 	}
