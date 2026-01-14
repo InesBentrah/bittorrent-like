@@ -15,7 +15,6 @@ import (
 	"sync"
 )
 
-var muTab sync.Mutex
 var tabhash map[[32]byte][]byte = make(map[[32]byte][]byte)
 
 func GetContentFile(file *os.File, index int64) []byte {
@@ -893,7 +892,5 @@ func InitArbreMap() {
 }
 
 func SearchHashFromMap(hash []byte) []byte {
-	muTab.Lock()
-	defer muTab.Unlock()
 	return tabhash[[32]byte(hash)]
 }
