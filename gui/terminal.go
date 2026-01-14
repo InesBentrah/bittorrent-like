@@ -194,7 +194,7 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 			Content: dataReply[40:],
 		}
 		var wg sync.WaitGroup
-		tabNode := make([]*utils.Node, len(dataReply[40:])/32)
+		tabNode := make([]*utils.Node, (len(dataReply[40:])/32)+1)
 		j := 0
 		for i := 40; i < len(dataReply); i += 32 {
 

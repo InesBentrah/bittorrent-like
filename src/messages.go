@@ -410,7 +410,7 @@ func SendDatumRequest(conn *net.UDPConn, destAddr string, hash []byte, destPubli
 	} else {
 		getRequest := func() []byte {
 			id := utils.GenereNewID()
-			DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, utils.Node{}, hash, peer.CryptoKey)
+			DatumRq := utils.GetDatum(binary.BigEndian.Uint32(id), false, false, &utils.Node{}, hash, peer.CryptoKey)
 			return DatumRq
 		}
 		data, x := SendRequest(conn, destAddrUDP, destPublicKey, okreply, getRequest)
@@ -682,14 +682,14 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 	}
 	//node, ty := SearchFromHash(utils.Root, data[7:39], peer)
 
-	node := SearchHash(data[7:39])
-	log.Println("return node type", node.Type)
+	content := SearchHashFromMap(data[7:39])
+	//log.Println("return node type", node.Type)
 
-	if node == nil {
-		DatumReply = utils.SignMessage(utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, false, utils.Node{}, nil, nil), privateKey)
+	if content == nil {
+		DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, content, nil, nil), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
-		DatumReply = utils.GetDatum(binary.BigEndian.Uint32(data[0:4]), true, true, *node, nil, peer.CryptoKey)
+		DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, peer.CryptoKey)
 
 		if utils.DebugGlobal {
 			fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))

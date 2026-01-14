@@ -3,6 +3,7 @@ package src
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -13,6 +14,9 @@ import (
 	"strings"
 	"sync"
 )
+
+var muTab sync.Mutex
+var tabhash map[[32]byte][]byte = make(map[[32]byte][]byte)
 
 func GetContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
@@ -660,7 +664,10 @@ func CreateTreeFromDir() *utils.Node {
 	path := "ressources/uploads"
 	os.MkdirAll(path, 0755)
 
-	return parcourirArborescence(path)
+	node := parcourirArborescence(path)
+	data := append([]byte{byte(node.Type)}, node.Content...)
+	tabhash[sha256.Sum256(data)] = data
+	return node
 
 }
 
@@ -688,7 +695,6 @@ func parcourirArborescence(path string) *utils.Node {
 			nameFormatted := make([]byte, 32)
 			copy(nameFormatted, []byte(entry.Name()))
 			hash := utils.GetHashOfNode(*node)
-
 			entry := append(nameFormatted, hash...)
 			hashTab = append(hashTab, entry...)
 
@@ -870,4 +876,24 @@ func SearchHash(hash []byte) *utils.Node {
 	}
 	return r1
 
+}
+
+func InitArbreMap() {
+
+	stack := []*utils.Node{utils.Root}
+
+	for len(stack) > 0 {
+		curr := stack[0]
+		stack = stack[1:]
+		stack = append(stack, curr.Childrens...)
+		data := append([]byte{byte(curr.Type)}, curr.Content...)
+		tabhash[sha256.Sum256(data)] = data
+	}
+
+}
+
+func SearchHashFromMap(hash []byte) []byte {
+	muTab.Lock()
+	defer muTab.Unlock()
+	return tabhash[[32]byte(hash)]
 }
