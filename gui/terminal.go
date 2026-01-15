@@ -2,6 +2,7 @@ package gui
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"log"
 	"net"
@@ -186,35 +187,54 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 			Type:    utils.CHUNK,
 			Content: dataReply[40:],
 		}
-
-	} else {
-
-		node := &utils.Node{
-			Type:    utils.BIG,
-			Content: dataReply[40:],
-		}
-		var wg sync.WaitGroup
-		tabNode := make([]*utils.Node, (len(dataReply[40:])/32)+1)
-		j := 0
-		for i := 40; i < len(dataReply); i += 32 {
-
-			wg.Add(1)
-			go func(j int) {
-				defer wg.Done()
-				rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), dataReply[i:i+32], peer.Key)
-				if ok == -1 {
-					fmt.Println("Echec de la recupération de la réponse....")
-					return
-				}
-				tabNode[j] = GetFile(rp, peer)
-			}(j)
-			j++
-		}
-		wg.Wait()
-		node.Childrens = tabNode
-		return node
-
 	}
+
+	var wg sync.WaitGroup
+	//tabNode := make([]*utils.Node, (len(node2.Content) / 32))
+	j := 0
+
+	node := &utils.Node{
+		Type:    utils.BIG,
+		Content: dataReply[40:],
+	}
+	tabNode := make([]*utils.Node, (len(dataReply[40:]) / 32))
+
+	for i := 40; i < len(dataReply); i += 32 {
+		wg.Add(1)
+
+		//log.Println("dans ", reply[i:i+32])
+		go func(j int, hash []byte) {
+			defer wg.Done()
+			if utils.DebugGlobal {
+				log.Println("dans thread", hash)
+			}
+
+			rp, _ := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
+
+			rpfromlocal := src.SearchHashFromMap(hash)
+
+			if rp == nil {
+				tabNode = nil
+				log.Println("pas datum pour hash", hash)
+			} else {
+				tabNode[j] = GetFile(rp, peer)
+				if utils.DebugGlobal {
+					log.Println("reply==replylocal? ", bytes.Equal(rp[39:], rpfromlocal))
+					log.Println("*********************receivedata****************")
+					log.Println(rp)
+					log.Println("******************rplocal*******************************")
+					log.Println(rpfromlocal)
+				}
+
+			}
+
+		}(j, dataReply[i:i+32])
+		j++
+	}
+	wg.Wait()
+
+	node.Childrens = tabNode
+	return node
 }
 
 func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
