@@ -414,7 +414,7 @@ func main() {
 		src.NodeToFic(nil, node, "veide")
 		log.Println("count ", count)
 		//src.PrintArbre(utils.Root)
-		/*node := src.SearchHash([]byte{76, 152,
+		node := src.SearchHash([]byte{76, 152,
 			209, 68, 8, 94, 228, 84, 134, 161,
 			231, 255, 82, 91, 237, 71, 126, 5, 44, 167, 50,
 			32, 140, 194,
