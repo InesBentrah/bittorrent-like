@@ -406,7 +406,7 @@ func main() {
 
 		fmt.Println("count of big", count)*/
 
-		node2 := src.CreateNode("./ressources/uploads/nanosecond.webm")
+		/*node2 := src.CreateNode("./ressources/uploads/nanosecond.webm")
 		fmt.Println("nombre node ", src.GetNbrNode(node2))
 
 		node := PrintTrace(append([]byte{byte(node2.Type)}, node2.Content...))
@@ -432,7 +432,7 @@ func main() {
 		//fmt.Println("***********************")
 		//fmt.Println(utils.GetDatum2(11, true, true, content, nil, nil))
 		//testVitesseRecherchesurMap()
-		//testVitesseRecherche()
+		//testVitesseRecherche() */
 	}
 
 }
