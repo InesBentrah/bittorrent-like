@@ -132,6 +132,18 @@ func GuiTerminal() {
 
 }
 
+func GetEntries2(entries map[string]([]byte), node *utils.Node) {
+	switch node.Type {
+	case utils.DIRECTORY:
+		src.GetNameEntry(node.Content, entries)
+	case utils.BIGDIRECTORY:
+		for _, item := range node.Childrens {
+			src.GetNameEntry(item.Content, entries)
+		}
+	}
+
+}
+
 func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer, root *utils.Node) {
 	if utils.DebugGlobal {
 		fmt.Println("datagram", len(dataReply))
@@ -298,9 +310,8 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				entries = make(map[string]([]byte))
 				parentNode, ok = getParentOfNode(root, parentNode)
 				if ok {
-					src.GetNameEntry(parentNode.Content, entries)
+					GetEntries2(entries, parentNode)
 				}
-
 			} else {
 				fmt.Println("entryname not valid")
 				continue
@@ -317,9 +328,8 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 
 				} else {
 					entries = make(map[string]([]byte))
-					src.GetNameEntry(newnode.Content, entries)
 					parentNode = newnode
-
+					GetEntries2(entries, parentNode)
 				}
 			} else {
 

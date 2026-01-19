@@ -223,6 +223,9 @@ func CreateNode(filename string) *utils.Node {
 		wg.Wait()
 
 		tabNode = TabToNode(tabNode)
+		if len(tabNode) == 1 {
+			return tabNode[0]
+		}
 
 		root := utils.Node{
 			Type: utils.BIG,
@@ -433,6 +436,9 @@ func CreateTree(files []string) *utils.Node {
 		wg.Wait()
 
 		tabDir = TabToDir(tabDir)
+		if len(tabDir) == 1 {
+			return tabDir[0]
+		}
 
 		root := &utils.Node{
 			Type: utils.BIGDIRECTORY,
