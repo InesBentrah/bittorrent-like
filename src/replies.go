@@ -223,6 +223,7 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 		fmt.Println("Hash envoyé : ", utils.GetHashOfNode(*utils.Root))
 	}
 	n, err := conn.WriteTo(utils.SignMessage(rootReply, privateKey), senderAddr)
+	fmt.Println("rootReply send", rootReply[7:])
 	if err != nil {
 		fmt.Println("Erreur lors de l'envoie du write :", err)
 		return -1

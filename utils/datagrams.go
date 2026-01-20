@@ -125,11 +125,10 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 		hash := sha256.Sum256(replyContent)
 		copy(msg[7:], hash[:])
 		if key != nil {
-			msg[39] = replyContent[0]
-			fmt.Println("hash avant encryption : ", hash)
-			copy(msg[7:], Encryption(hash[:], key))
-			fmt.Println("value après encryption : ", Encryption(replyContent[1:], key))
-			copy(msg[40:], Encryption(replyContent[1:], key))
+			hashAndValue := append(hash[:], replyContent...)
+			fmt.Println("body ", hashAndValue)
+			copy(msg[7:], Encryption(hashAndValue[:], key))
+			fmt.Println("body après encryption : ", msg[7:])
 		} else {
 			copy(msg[7:], hash[:])
 			copy(msg[39:], replyContent)
@@ -145,10 +144,16 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 		} else {
 			msg[4] = uint8(DataRequest)
 		}
+		fmt.Println("avant encrypte hash", hashforRq)
+
+		if key != nil && !reply {
+			copy(msg[7:], Encryption(hashforRq, key))
+			fmt.Println("apre decrypte hash", msg[7:])
+		} else {
+			copy(msg[7:], hashforRq)
+		}
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
-
-		copy(msg[7:], hashforRq)
 
 		return msg
 	}
