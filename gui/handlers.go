@@ -221,6 +221,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 					http.Redirect(w, r, "/chooseCommunication", http.StatusSeeOther)
 					return
 				}
+				addr, _ = utils.GetPeerAddr(ActualPeerName)
 			}
 		}
 
@@ -230,8 +231,8 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 
 		fmt.Println("Handshake with peer", ActualPeerName, "done")
 
-		data, x := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
-		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), data[7:7+x], peer.Key)
+		data, _ := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
+		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), data[7:39], peer.Key)
 
 		fmt.Println("Root asked")
 		root := &utils.Node{

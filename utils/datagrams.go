@@ -99,9 +99,13 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 			msg[4] = uint8(DataRequest)
 		}
 
-		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
+		if key != nil && !reply {
+			copy(msg[7:], Encryption(hashforRq, key))
+		} else {
+			copy(msg[7:], hashforRq)
+		}
 
-		copy(msg[7:], hashforRq)
+		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
 
 		return msg
 	}

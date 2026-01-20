@@ -91,6 +91,8 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		typemsg := buffer[4]
 
 		if !okreply(typemsg) {
+			fmt.Println("type de msg :", typemsg)
+			fmt.Println("rq : ", request[4])
 			log.Println("not expected rp")
 			return nil, -1
 		}
