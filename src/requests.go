@@ -509,6 +509,8 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 	getRequest := func() []byte {
 		id := utils.GenereNewID()
 		secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto)
+		fmt.Println("msg signé (secret) : ", secret)
+
 		return secret
 	}
 	dstAddrUDP, _ := net.ResolveUDPAddr("udp", senderAddr.String())
