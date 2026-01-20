@@ -186,29 +186,49 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				return nil, -1
 			}
 
-			data := buffer[7+32 : 7+length]
+			var bufferNotEncrypted []byte = make([]byte, length+7)
 
+			if peer.CryptoKey != nil {
+				copy(bufferNotEncrypted, buffer[0:7])
+				copy(bufferNotEncrypted[7:], utils.Decryption(buffer[7:7+length], peer.CryptoKey))
+			} else {
+				bufferNotEncrypted = buffer
+			}
+
+			data := bufferNotEncrypted[7+32 : 7+length]
+			if peer.CryptoKey != nil {
+				data = buffer[7+32 : 7+length]
+				fmt.Println("value decrypte : ", data)
+			}
 			hashdata := sha256.Sum256(data)
 
 			if utils.DebugGlobal {
 				fmt.Println("len body", length)
-				fmt.Println("data : ", data)
+				fmt.Println("value : ", data)
 				fmt.Println("data len :", len(data))
-				fmt.Println("HashReplY ", buffer[7:7+32])
+				fmt.Println("HashReplY ", bufferNotEncrypted[7:7+32])
 				fmt.Println("Hash(data) ", hashdata)
 			}
 
-			if !bytes.Equal(hashdata[:], buffer[7:7+32]) {
-				log.Println("hash(DATA) != hashReply")
-				return nil, -1
+			if peer.CryptoKey != nil {
+				if !bytes.Equal(hashdata[:], bufferNotEncrypted[7:7+32]) {
+					log.Println("hash(DATA) != hashReply")
+					return nil, -1
+				}
+				fmt.Println("hash decrypte : ", bufferNotEncrypted[7:7+32])
+			} else {
+				if !bytes.Equal(hashdata[:], bufferNotEncrypted[7:7+32]) {
+					log.Println("hash(DATA) != hashReply")
+					return nil, -1
+				}
 			}
 
 			if utils.DebugGlobal {
 				log.Println("h(data)==hashReply")
 			}
 
-			typeData := data[0]
-			value := data[1:]
+			typeData := bufferNotEncrypted[0]
+			value := bufferNotEncrypted[1:]
 
 			// si dataRely est de type Directorory faut que len(Value) est un multiple de 64
 			switch typeData {
@@ -224,7 +244,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 					return nil, -1
 				}
 			}
-			return buffer, len(buffer)
+			return bufferNotEncrypted, len(bufferNotEncrypted)
 
 		case utils.ReplyError:
 			log.Println("==>> Reception d'un ErrorReply")
@@ -834,13 +854,14 @@ func ThreadListener(conn *net.UDPConn) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if utils.DebugGlobal {
-			log.Println("****ThreadListener*******")
-			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
-			log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
+		// if utils.DebugGlobal {
+		// 	log.Println("****ThreadListener*******")
+		// 	log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
+		// 	log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
 
-		}
-		//log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
+		// }
+		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
+		log.Println("ThreadListener", "content ", buffer[7:])
 
 		if n < 7 {
 			continue

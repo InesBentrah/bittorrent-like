@@ -74,14 +74,17 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
 
-		copy(msg[7:], GetHashOfNode(*node))
 		msg[39] = uint8(node.Type)
-		if node.Type == CHUNK && key != nil {
-			copy(msg[40:], Encryption(node.Content, key))
+		if key != nil {
+			hashAndValue := append(GetHashOfNode(*node), node.Content...)
+			copy(msg[7:], Encryption(hashAndValue, key))
+			fmt.Println("hash non encrypté : ", GetHashOfNode(*node))
+			fmt.Println("value non encrypté : ", node.Content)
 		} else {
 			if DebugGlobal {
 				fmt.Println("node content :", node.Content)
 			}
+			copy(msg[7:], GetHashOfNode(*node))
 			copy(msg[40:], node.Content)
 		}
 
@@ -117,10 +120,14 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 
 		hash := sha256.Sum256(replyContent)
 		copy(msg[7:], hash[:])
-		if replyContent[0] == CHUNK && key != nil {
+		if key != nil {
 			msg[39] = replyContent[0]
+			fmt.Println("hash avant encryption : ", hash)
+			copy(msg[7:], Encryption(hash[:], key))
+			fmt.Println("value après encryption : ", Encryption(replyContent[1:], key))
 			copy(msg[40:], Encryption(replyContent[1:], key))
 		} else {
+			copy(msg[7:], hash[:])
 			copy(msg[39:], replyContent)
 		}
 

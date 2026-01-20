@@ -648,14 +648,8 @@ func SearchFromHash(root *utils.Node, hash []byte, peer *utils.Peer) (*utils.Nod
 		log.Println("Nombre d'enfants du node :", len(root.Childrens))
 	}
 
-	if root.Type == utils.CHUNK && peer != nil && peer.CryptoKey != nil {
-		if bytes.Equal(utils.GetHashOfNode(*root), utils.Decryption(hash, peer.CryptoKey)) {
-			return root, int(root.Type)
-		}
-	} else {
-		if bytes.Equal(utils.GetHashOfNode(*root), hash) {
-			return root, int(root.Type)
-		}
+	if bytes.Equal(utils.GetHashOfNode(*root), hash) {
+		return root, int(root.Type)
 	}
 
 	for _, node := range root.Childrens {

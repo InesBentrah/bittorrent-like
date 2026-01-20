@@ -18,6 +18,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	}
 	typemsg := data[4]
 	id := binary.BigEndian.Uint32(data[0:4])
+	length := binary.BigEndian.Uint16(data[5:7])
 
 	peer, okConnect := utils.GetPeer(senderAddr.String())
 	if okConnect {
@@ -45,7 +46,16 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		if !okConnect {
 			return SendErrorReply(conn, senderAddr, id, "send helloReuqest first")
 		} else {
-			return SendDatumReply(conn, senderAddr, id, data, privateKey)
+			var bufferNotEncrypted []byte = make([]byte, length+7)
+
+			if peer.CryptoKey != nil {
+				copy(bufferNotEncrypted, data[0:7])
+				copy(bufferNotEncrypted[7:], utils.Decryption(data[7:7+length], peer.CryptoKey))
+			} else {
+				bufferNotEncrypted = data
+			}
+
+			return SendDatumReply(conn, senderAddr, id, bufferNotEncrypted, privateKey)
 		}
 	case utils.NatTraversalRequest:
 		if !utils.OkIntermediary {
