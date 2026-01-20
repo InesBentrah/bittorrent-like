@@ -830,6 +830,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			OkChannel: channel,
 		}
 		utils.AddPeerConnected(newPeer)
+		peer = newPeer
 		go KeepAlive(conn, peerAddr)
 		go ThreadWrite(conn, newPeer)
 	} else {
@@ -838,7 +839,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 	netPeerAddr, _ := net.ResolveUDPAddr("udp", peerAddr)
 
-	if utils.OkConfi && peer.OkCrypto {
+	if peer != nil && utils.OkConfi && peer.OkCrypto {
 		SendSecretRequest(conn, netPeerAddr)
 	}
 
@@ -861,7 +862,7 @@ func ThreadListener(conn *net.UDPConn) {
 
 		// }
 		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
-		log.Println("ThreadListener", "content ", buffer[7:])
+		log.Println("ThreadListener", "content ", buffer[7:7+binary.BigEndian.Uint16(buffer[5:7])])
 
 		if n < 7 {
 			continue
