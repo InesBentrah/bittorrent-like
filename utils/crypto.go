@@ -13,8 +13,6 @@ import (
 	"math/big"
 )
 
-var nonce []byte
-
 /* *** *** *** *** *** *** *** *** Cryptographie *** *** *** *** *** *** *** *** */
 func GeneratePrivateKey() *ecdsa.PrivateKey {
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -102,6 +100,8 @@ func GetSecretKey(peerPublicKey *ecdh.PublicKey) []byte {
 }
 
 func Encryption(data []byte, key *ecdh.PublicKey) []byte {
+	var nonce []byte
+
 	block, err := aes.NewCipher(GetSecretKey(key))
 	if err != nil {
 		fmt.Println("Error while creating the cipher block : ", err)
@@ -120,7 +120,9 @@ func Encryption(data []byte, key *ecdh.PublicKey) []byte {
 		return nil
 	}
 
-	return aescgm.Seal(nil, nonce, data, nil)
+	encrypted := aescgm.Seal(nil, nonce, data, nil)
+
+	return append(nonce, encrypted...)
 }
 
 func Decryption(encrypted []byte, key *ecdh.PublicKey) []byte {
@@ -135,6 +137,11 @@ func Decryption(encrypted []byte, key *ecdh.PublicKey) []byte {
 		fmt.Println("Error while creating the cipher : ", err)
 		return nil
 	}
+
+	nonceSize := aescgm.NonceSize()
+
+	nonce := encrypted[:nonceSize]
+	encrypted = encrypted[nonceSize:]
 
 	data, err := aescgm.Open(nil, nonce, encrypted, nil)
 	if err != nil {
