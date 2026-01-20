@@ -254,6 +254,37 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 			return nil, -1
 
+		case utils.ChannelCreation, utils.ChannelJoin, utils.ChannelLeave, utils.ChannelExpulsion, utils.ChannelMessage:
+			fmt.Println("==>> Reception d'un ChannelCreation / ChannelJoin / ChannelLeave / ChannelExpulsion")
+			if !(utils.VerifySignature(buffer[7+length:], destPublicKey, buffer[:7+length])) {
+				if utils.DebugGlobal {
+					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+				}
+				SendErrorReply(conn, destAddr, idReply, "bad Signature")
+			}
+
+			nameChannel := string(buffer[7 : 7+length])
+			peer := utils.FindPeer(destAddr.String())
+			if PeerIsInChannel(nameChannel, peer.Name, []string{peer.Adresse.String()}) == -1 {
+				fmt.Println("Peer isn't even in the channel ??!?")
+				return nil, -1
+			}
+
+			return buffer, len(buffer)
+
+		case utils.SecretReply:
+			fmt.Println("==>> Reception d'un SecretReply")
+			if !(utils.VerifySignature(buffer[7+length:], destPublicKey, buffer[:7+length])) {
+				if utils.DebugGlobal {
+					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+				}
+				SendErrorReply(conn, destAddr, idReply, "bad Signature")
+			}
+			return buffer, len(buffer)
+
+		case utils.ChannelFile:
+			return buffer, len(buffer)
+
 		default:
 			log.Println("==>> Reception d'un TypeMsg unknown")
 			SendErrorReply(conn, destAddr, idReply, "TypeMsg unknown")
@@ -470,7 +501,7 @@ func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 	dstAddrUDP, _ := net.ResolveUDPAddr("udp", senderAddr.String())
 
 	okreply := func(codeReply uint8) bool {
-		return codeReply == 7
+		return codeReply == utils.SecretReply
 	}
 
 	_, n := SendRequest(conn, dstAddrUDP, utils.FindPeer(senderAddr.String()).Key, okreply, getRequest)

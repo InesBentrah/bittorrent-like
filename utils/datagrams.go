@@ -219,7 +219,7 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
 	binary.BigEndian.PutUint16(msg[5:7], uint16(l))
 	copy(msg[7:], PublicKeyCryptoBytes)
 
-	return msg
+	return SignMessage(msg, PrivateKey)
 }
 
 func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMessage bool, privateKey *ecdsa.PrivateKey, key *ecdh.PublicKey) []byte {

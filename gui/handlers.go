@@ -193,6 +193,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Println("filenames", filesnames)
 	utils.Root = src.CreateTree(filesnames)
+	src.InitArbreMap()
 
 	ValidationFile = true
 	http.Redirect(w, r, "/share-files", http.StatusSeeOther)
