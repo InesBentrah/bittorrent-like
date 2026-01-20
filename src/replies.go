@@ -472,11 +472,9 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 
 	len := binary.BigEndian.Uint16(data[5:7])
 	keyReconstructed, _ := ecdh.P256().NewPublicKey(data[7 : 7+len])
-	// faut proteger avec mutex
-	peer := utils.PeersConnected[senderAddr.String()]
+
+	peer, _ := utils.GetPeer(senderAddr.String())
 	peer.CryptoKey = keyReconstructed
-	// idem faut proteger avec mutex
-	utils.PeersConnected[senderAddr.String()] = peer
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)
 

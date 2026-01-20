@@ -2,6 +2,7 @@ package src
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"encoding/binary"
@@ -279,7 +280,13 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
 				}
 				SendErrorReply(conn, destAddr, idReply, "bad Signature")
+			} else {
+				keyReconstructed, _ := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
+
+				peer, _ := utils.GetPeer(destAddr.String())
+				peer.CryptoKey = keyReconstructed
 			}
+
 			return buffer, len(buffer)
 
 		case utils.ChannelFile:
