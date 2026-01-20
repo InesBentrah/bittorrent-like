@@ -193,7 +193,8 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 			if peer.CryptoKey != nil {
 				copy(bufferNotEncrypted, buffer[0:7])
-				copy(bufferNotEncrypted[7:], utils.Decryption(buffer[7:7+length], peer.CryptoKey))
+				copy(bufferNotEncrypted[7:], utils.Decryption(buffer[7:], peer.CryptoKey))
+				bufferNotEncrypted = bufferNotEncrypted[:7+length]
 			} else {
 				bufferNotEncrypted = buffer
 			}

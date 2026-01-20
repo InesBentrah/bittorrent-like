@@ -75,9 +75,9 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 			hashAndValue = append(hashAndValue, node.Content...)
 
 			encryption := Encryption(hashAndValue, key)
-			lValue := len(encryption)
+			lValue := len(hashAndValue)
 
-			msg = make([]byte, 7+lValue)
+			msg = make([]byte, 7+len(encryption))
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = DataReply
