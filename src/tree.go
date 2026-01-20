@@ -293,13 +293,20 @@ func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool)
 		}
 
 	} else {
-		if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
-			os.Mkdir("Downloads/"+peer.Name, 0755)
-		}
+		if single {
+			if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
+				os.Mkdir("Downloads/"+peer.Name, 0755)
+			}
 
-		file, err = os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
-		if err != nil {
-			log.Fatal(err)
+			file, err = os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+			if err != nil {
+				log.Fatal(err)
+			}
+		} else {
+			if _, err = os.Stat(filename); os.IsNotExist(err) {
+				os.MkdirAll(filepath.Dir(filename), 0755)
+			}
+			file, err = os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 		}
 	}
 
