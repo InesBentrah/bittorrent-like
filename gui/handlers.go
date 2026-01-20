@@ -71,7 +71,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 
 		go src.ThreadListener(conn)
 
-		go src.ThreadHandlerRquest(conn)
+		go src.ThreadHandlerRequest(conn)
 
 		//Hanshake avec le serveur
 
@@ -230,8 +230,8 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 
 		fmt.Println("Handshake with peer", ActualPeerName, "done")
 
-		data, x := src.SendRootRequest(utils.ConnCommu, peer.Adresse, peer.Key)
-		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, peer.Adresse, data[7:7+x], peer.Key)
+		data, x := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
+		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), data[7:7+x], peer.Key)
 
 		fmt.Println("Root asked")
 		root := &utils.Node{
@@ -318,13 +318,13 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 
 	if filename == "" && msg != "" {
 		// c'est un envoi de messages
-		src.SendChatMsg(utils.ConnCommu, ActualPeer.Adresse, msg, utils.PrivateKey)
+		src.SendChatMsg(utils.ConnCommu, ActualPeer.Adresse.String(), msg, utils.PrivateKey)
 
 	}
 	hash, _ := Entries[filename]
 
 	// C'est un datumRequest
-	CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, ActualPeer.Adresse, hash, ActualPeer.Key)
+	CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, ActualPeer.Adresse.String(), hash, ActualPeer.Key)
 
 	if CurrentHashAsked[39] == utils.CHUNK || CurrentHashAsked[39] == utils.BIG {
 		os.MkdirAll("Downloads/"+ActualPeerName+"/"+CurrentDirectory, 0755)

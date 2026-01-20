@@ -3,6 +3,7 @@ package src
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -14,12 +15,14 @@ import (
 	"sync"
 )
 
+var tabhash map[[32]byte][]byte = make(map[[32]byte][]byte)
+
 func GetContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
 
 	size, err := file.ReadAt(data, index)
 	if err != nil && err != io.EOF {
-		fmt.Println("Error while reading the file %s : ", file.Name(), err)
+		fmt.Printf("Error while reading the file %s : %s", file.Name(), err)
 		return nil
 	}
 
@@ -194,7 +197,6 @@ func CreateNode(filename string) *utils.Node {
 		tabNode := make([]*utils.Node, totalBig)
 		if utils.DebugGlobal {
 			fmt.Println("Totalbig ", totalBig)
-
 		}
 
 		sizenode := chunkBig
@@ -202,12 +204,12 @@ func CreateNode(filename string) *utils.Node {
 
 			wg.Add(1)
 
-			go func(i int64, index int64, sizeNode int64) {
+			go func(z int64, index int64, sizeNode int64) {
 				defer wg.Done()
 				node := CreateNodeAux(file, sizeNode, index)
-				tabNode[i] = node
+				tabNode[z] = node
 				if utils.DebugGlobal {
-					fmt.Println("thread ", i, "startindex", index, "size ", sizeNode)
+					fmt.Println("thread ", z, "startindex", index, "size ", sizeNode)
 
 				}
 			}(i, startindex, sizenode)
@@ -221,6 +223,9 @@ func CreateNode(filename string) *utils.Node {
 		wg.Wait()
 
 		tabNode = TabToNode(tabNode)
+		if len(tabNode) == 1 {
+			return tabNode[0]
+		}
 
 		root := utils.Node{
 			Type: utils.BIG,
@@ -247,23 +252,24 @@ func TabToNode(tabNode []*utils.Node) []*utils.Node {
 				n = len(tabNode)
 			}
 			tab := append([]*utils.Node{}, tabNode[i*32:n]...)
+
 			wg.Add(1)
-			go func(tabt []*utils.Node, i int) {
+			go func(tabt []*utils.Node, index int) {
 				defer wg.Done()
 				if len(tabt) >= 2 {
-					temp[i] = &utils.Node{
+					temp[index] = &utils.Node{
 						Type: utils.BIG,
 					}
 
 					for _, children := range tabt {
-						temp[i].Childrens = append(temp[i].Childrens, children)
+						temp[index].Childrens = append(temp[index].Childrens, children)
 						h := utils.GetHashOfNode(*children)
-						temp[i].Content = append(temp[i].Content, h[:]...)
+						temp[index].Content = append(temp[index].Content, h[:]...)
 
 					}
 
 				} else {
-					temp[i] = tabt[0]
+					temp[index] = tabt[0]
 				}
 
 			}(tab, i)
@@ -278,28 +284,29 @@ func TabToNode(tabNode []*utils.Node) []*utils.Node {
 
 func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool) {
 	// test de creation du file downloads
-
-	fmt.Println("*** nodetofic ***")
 	var file *os.File
 	var err error
+	if peer == nil {
+		file, err = os.OpenFile("./"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+		if err != nil {
+			log.Fatal(err)
+		}
 
-	if single {
-		if _, err := os.Stat("Downloads/" + peer.Name); err != nil {
-			os.MkdirAll(filepath.Join("Downloads/"+peer.Name), 0755)
+	} else {
+		if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
+			os.Mkdir("Downloads/"+peer.Name, 0755)
 		}
 
 		file, err = os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
-
-	} else {
-		if _, err := os.Stat(filename); os.IsNotExist(err) {
-			os.MkdirAll(filepath.Dir(filename), 0755)
+		if err != nil {
+			log.Fatal(err)
 		}
-		file, err = os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 	}
 
+	/*file, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 	if err != nil {
 		log.Fatal(err)
-	}
+	}*/
 	stack := []*utils.Node{root}
 	var curr *utils.Node
 	if root.Type == utils.CHUNK {
@@ -314,10 +321,13 @@ func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool)
 			stack = stack[1:]
 		}
 		for _, children := range curr.Childrens {
-			if children.Type == utils.CHUNK {
-				file.Write(children.Content)
+			if children != nil {
+				if children.Type == utils.CHUNK {
+					file.Write(children.Content)
+				}
+				stack = append(stack, children)
 			}
-			stack = append(stack, children)
+
 		}
 	}
 }
@@ -411,6 +421,9 @@ func CreateTree(files []string) *utils.Node {
 		wg.Wait()
 
 		tabDir = TabToDir(tabDir)
+		if len(tabDir) == 1 {
+			return tabDir[0]
+		}
 
 		root := &utils.Node{
 			Type: utils.BIGDIRECTORY,
@@ -508,10 +521,7 @@ func AddChunkIntoBig(root *utils.Node, newnode *utils.Node) *utils.Node {
 	if root.Type == utils.CHUNK {
 		newRoot, _ := insererChunkAux(root, newnode)
 		return newRoot
-		//Type Big
 	} else {
-
-		// si c'est root
 		newRoot, ok := insererChunkAux(root, newnode)
 		if ok {
 			return newRoot
@@ -534,14 +544,85 @@ func AddChunkIntoBig(root *utils.Node, newnode *utils.Node) *utils.Node {
 					}
 					stack = append(stack, children)
 				}
-
 			}
 			return root
 
 		}
 
 	}
+}
 
+func insererNodeToDir(root *utils.Node, newnode *utils.Node) (*utils.Node, bool) {
+	h2 := utils.GetHashOfNode(*newnode)
+
+	if root.Type == utils.CHUNK {
+		h1 := utils.GetHashOfNode(*root)
+		return &utils.Node{
+			Type:      utils.BIG,
+			Content:   append(h1[:], h2[:]...),
+			Childrens: []*utils.Node{root, newnode},
+		}, true
+	} else if root.Type == utils.BIG {
+		if len(root.Childrens) >= 32 {
+			return root, false
+		} else {
+
+			root.Content = append(root.Content, h2[:]...)
+			root.Childrens = append(root.Childrens, newnode)
+			return root, true
+		}
+
+	}
+	return root, false
+}
+
+func PrintArbre(root *utils.Node) {
+	stack := []*utils.Node{root}
+	stackS := []string{"."}
+
+	for {
+		if len(stack) <= 0 {
+			break
+		}
+		curr := stack[0]
+		stack = stack[1:]
+
+		currp := stackS[0]
+		stackS = stackS[1:]
+
+		fmt.Println("dic ", currp, "typenode", curr.Type)
+		if curr.Type == utils.DIRECTORY {
+			entries := make(map[string][]byte)
+			GetNameEntry(curr.Content, entries)
+			for entry, _ := range entries {
+				fmt.Print(entry, " ")
+			}
+
+			for i, node := range curr.Childrens {
+				if node.Type == utils.DIRECTORY {
+					stack = append(stack, node)
+					name := string(curr.Content[i*64 : i*64+32])
+					stackS = append(stackS, currp+"/"+name)
+				} else if node.Type == utils.BIGDIRECTORY {
+					stack = append(stack, node)
+					name := string(curr.Content[i*64 : i*64+32])
+					stackS = append(stackS, currp+"/"+name+"(big-dir)")
+				}
+
+				fmt.Println("same hash[i*64:] == gethashnode(node)?", bytes.Equal(curr.Content[i*64+32:(i+1)*64], utils.GetHashOfNode(*node)))
+
+			}
+		} else if curr.Type == utils.BIGDIRECTORY {
+			for i, node := range curr.Childrens {
+				stack = append(stack, node)
+				stackS = append(stackS, currp)
+				fmt.Println("same hash[i*32:] == gethashnode(node)?", bytes.Equal(curr.Content[i*32:(i+1)*32], utils.GetHashOfNode(*node)))
+
+			}
+
+		}
+		fmt.Println()
+	}
 }
 
 func SearchFromHash(root *utils.Node, hash []byte, peer *utils.Peer) (*utils.Node, int) {
@@ -583,7 +664,10 @@ func CreateTreeFromDir() *utils.Node {
 	path := "ressources/uploads"
 	os.MkdirAll(path, 0755)
 
-	return parcourirArborescence(path)
+	node := parcourirArborescence(path)
+	data := append([]byte{byte(node.Type)}, node.Content...)
+	tabhash[sha256.Sum256(data)] = data
+	return node
 
 }
 
@@ -607,12 +691,12 @@ func parcourirArborescence(path string) *utils.Node {
 				node = CreateNode(path + "/" + entry.Name())
 			}
 			children = append(children, node)
+
 			nameFormatted := make([]byte, 32)
 			copy(nameFormatted, []byte(entry.Name()))
 			hash := utils.GetHashOfNode(*node)
-
-			hashTab = append(hashTab, nameFormatted...)
-			hashTab = append(hashTab, hash...)
+			entry := append(nameFormatted, hash...)
+			hashTab = append(hashTab, entry...)
 
 		}
 
@@ -654,11 +738,12 @@ func parcourirArborescence(path string) *utils.Node {
 						node = CreateNode(path + "/" + entry.Name())
 					}
 					childrent = append(childrent, node)
+
 					nameFormatted := make([]byte, 32)
 					copy(nameFormatted, []byte(entry.Name()))
 					hash := utils.GetHashOfNode(*node)
-					hashTabt = append(hashTabt, nameFormatted...)
-					hashTabt = append(hashTabt, hash...)
+					entry := append(nameFormatted, hash...)
+					hashTabt = append(hashTabt, entry...)
 
 				}
 
@@ -679,7 +764,6 @@ func parcourirArborescence(path string) *utils.Node {
 		root := &utils.Node{
 			Type: utils.BIGDIRECTORY,
 		}
-
 		for _, children := range tabDir {
 			root.Childrens = append(root.Childrens, children)
 			h := utils.GetHashOfNode(*children)
@@ -689,4 +773,125 @@ func parcourirArborescence(path string) *utils.Node {
 
 	}
 
+}
+
+func GetNameEntry(value []byte, entries map[string]([]byte)) {
+	for i := 0; i < len(value); i += 64 {
+		entryname := string(value[i : i+32])
+		entryname = strings.TrimRight(string(entryname), "\x00 ")
+		hash := value[i+32 : i+64]
+		entries[entryname] = hash
+	}
+}
+
+func GetNbrNode(node *utils.Node) int {
+	count := 0
+
+	stack := []*utils.Node{node}
+
+	for len(stack) > 0 {
+		curr := stack[0]
+		stack = stack[1:]
+		stack = append(stack, curr.Childrens...)
+		count += len(curr.Childrens)
+	}
+	return count
+
+}
+
+// comme si pwd ,il y a une forte de chances que
+// les futures requetes demandent le meme node ou les enfants de ce node
+var currNode *utils.Node
+
+func SearchHashAux(hash []byte, root *utils.Node) *utils.Node {
+	if root.Type == utils.BIG || root.Type == utils.BIGDIRECTORY {
+		for i, node := range root.Childrens {
+			if bytes.Equal(hash, root.Content[i*32:(i+1)*32]) {
+				currNode = root
+				//log.Println("dans Big our bigDir")
+				//log.Println("found")
+				//log.Println("node est hash == same ? ", bytes.Equal(root.Content[i*32:(i+1)*32], utils.GetHashOfNode(*node)))
+				return node
+			}
+		}
+	} else if root.Type == utils.DIRECTORY {
+		for i, node := range root.Childrens {
+			if bytes.Equal(hash, root.Content[i*64+32:(i+1)*64]) {
+				currNode = root
+				//log.Println("found")
+				//log.Println("node est hash == same ? ", bytes.Equal(root.Content[i*64+32:(i+1)*64], utils.GetHashOfNode(*node)))
+				return node
+			}
+		}
+	} else {
+		return nil
+	}
+
+	//fmt.Println(root)
+	//fmt.Println(root.Content)
+
+	var wg sync.WaitGroup
+	rs := make([]*utils.Node, len(root.Childrens))
+	for i := 0; i < len(root.Childrens); i++ {
+		if root.Childrens[i].Type == utils.BIG || root.Childrens[i].Type == utils.BIGDIRECTORY ||
+			root.Childrens[i].Type == utils.DIRECTORY {
+			wg.Add(1)
+			go func(j int, n *utils.Node) {
+				defer wg.Done()
+				rs[j] = SearchHashAux(hash, n)
+			}(i, root.Childrens[i])
+		}
+	}
+	wg.Wait()
+	for _, r := range rs {
+		if r != nil {
+			return r
+		}
+	}
+	return nil
+
+}
+
+func SearchHash(hash []byte) *utils.Node {
+	if currNode == nil {
+		currNode = utils.Root
+	}
+
+	hashroot := utils.GetHashOfNode(*utils.Root)
+	//fmt.Println("hash target :,", hash, len(hash), "hash root", hashroot, len(hashroot))
+
+	if bytes.Equal(hashroot, hash) {
+		return utils.Root
+	}
+	hashcurr := utils.GetHashOfNode(*currNode)
+	if bytes.Equal(hash, hashcurr) {
+		return currNode
+	}
+
+	//fmt.Printf("start of searchHash currnode %v\n", currNode)
+	r1 := SearchHashAux(hash, currNode)
+	if r1 == nil {
+		r2 := SearchHashAux(hash, utils.Root)
+		return r2
+	}
+	return r1
+
+}
+
+func InitArbreMap() {
+
+	stack := []*utils.Node{utils.Root}
+
+	for len(stack) > 0 {
+		curr := stack[0]
+		stack = stack[1:]
+		stack = append(stack, curr.Childrens...)
+		data := append([]byte{byte(curr.Type)}, curr.Content...)
+		tabhash[sha256.Sum256(data)] = data
+	}
+
+}
+
+func SearchHashFromMap(hash []byte) []byte {
+	return tabhash[[32]byte(hash)]
 }

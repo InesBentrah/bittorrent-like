@@ -2,21 +2,17 @@ package src
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
-	"log"
-	"net"
 	"os"
 	"path/filepath"
 	"protocoles-internet/utils"
-	"strings"
 	"sync"
 )
 
 func PeerIsInChannel(name string, peerName string, addrs []string) int {
 	for _, channel := range utils.Channels {
 		for i, p := range channel.Peers {
-			if p.Name == peerName && ContainsSlice([]string{p.Adresse}, addrs) {
+			if p.Name == peerName && ContainsSlice([]string{p.Adresse.String()}, addrs) {
 				return i
 			}
 		}
@@ -100,7 +96,7 @@ func DownloadAll(hash []byte, path string, peer *utils.Peer) {
 	fmt.Println("*** downloadAll ***")
 	fmt.Print("path : ", path)
 
-	data, l := SendDatumRequest(utils.ConnCommu, peer.Adresse, hash, peer.Key)
+	data, l := SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
 	if l <= 40 && data[39] == utils.NoDataReply {
 		fmt.Println("Failure while asking data")
 		return
@@ -165,15 +161,15 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 		for i := 40; i < len(dataReply); i += 32 {
 
 			wg.Add(1)
-			go func(j int) {
+			go func(z int, data []byte) {
 				defer wg.Done()
-				rp, ok := SendDatumRequest(utils.ConnCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
+				rp, ok := SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), data, peer.Key)
 				if ok == -1 {
 					fmt.Println("Echec de la recupération de la réponse....")
 					return
 				}
-				tabNode[j] = GetFile(rp, peer)
-			}(j)
+				tabNode[z] = GetFile(rp, peer)
+			}(j, dataReply[i:i+32])
 			j++
 		}
 		wg.Wait()
@@ -181,118 +177,4 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 		return node
 
 	}
-}
-
-func GetNameEntry(value []byte, entries map[string]([]byte)) {
-	for i := 0; i < len(value); i += 64 {
-		entryname := string(value[i : i+32])
-		entryname = strings.TrimRight(string(entryname), "\x00 ")
-		hash := value[i+32 : i+64]
-		entries[entryname] = hash
-	}
-}
-
-func PrintArbre(root *utils.Node) {
-	stack := []*utils.Node{root}
-	stackS := []string{"."}
-
-	for {
-		if len(stack) <= 0 {
-			break
-		}
-		curr := stack[0]
-		stack = stack[1:]
-
-		currp := stackS[0]
-		stackS = stackS[1:]
-
-		fmt.Println("dic ", currp)
-		if curr.Type == utils.DIRECTORY {
-			entries := make(map[string][]byte)
-			GetNameEntry(curr.Content, entries)
-			for entry, _ := range entries {
-				fmt.Print(entry, " ")
-			}
-
-			for i, node := range curr.Childrens {
-				if node.Type == utils.DIRECTORY {
-					stack = append(stack, node)
-					name := string(curr.Content[i*64 : i*64+32])
-
-					stackS = append(stackS, currp+"/"+name)
-				} else if node.Type == utils.BIGDIRECTORY {
-					stack = append(stack, node)
-					name := string(curr.Content[i*64 : i*64+32])
-					stackS = append(stackS, currp+"/"+name+"(big-dir)")
-				}
-			}
-		} else if curr.Type == utils.BIGDIRECTORY {
-			for _, node := range curr.Childrens {
-				stack = append(stack, node)
-				stackS = append(stackS, currp)
-			}
-
-		}
-		fmt.Println()
-	}
-}
-
-func ThreadHandlerRquest(conn *net.UDPConn) {
-	for {
-		data := <-utils.ChListenToWriteHandlerRequest
-		if utils.ThreadDebug {
-			fmt.Println("ThreadHandlerRequest", len(data.Data))
-		}
-		go func(rq utils.Datagramme) {
-			HandleRequest(conn, data.SenderAddr, data.Data, utils.PrivateKey)
-
-		}(data)
-	}
-
-}
-
-func ThreadListener(conn *net.UDPConn) {
-	log.Println("*** ThreadListener ***")
-
-	for {
-		buffer := make([]byte, 1500)
-		n, srcAddr, err := conn.ReadFrom(buffer)
-		if err != nil {
-			log.Fatal(err)
-		}
-		if utils.DebugGlobal {
-			log.Println("****ThreadListener*******")
-			log.Println("ThreadListener", n, "octets recieve from", srcAddr.String())
-			log.Println("ThreadListener", "type msg ", buffer[4])
-
-		}
-		if buffer[4] == utils.ReplyError {
-			fmt.Println("Erreur reçu :", string(buffer[7:]))
-			continue
-		}
-
-		typemsg := buffer[4]
-		// si il est un resquest
-		if utils.ThreadDebug {
-			fmt.Println("(ThreadListener) Listener n to send ", n)
-		}
-		data := utils.Datagramme{Data: buffer[:n], SenderAddr: srcAddr, Size: n}
-		if typemsg < 128 {
-			utils.ChListenToWriteHandlerRequest <- data
-
-		} else {
-			idstr := fmt.Sprintf("%d", binary.BigEndian.Uint32(buffer[0:4]))
-			key := idstr + ":" + srcAddr.String()
-			utils.MuFS.Lock()
-			chanReply, ok := utils.FenetreSended[key]
-			utils.MuFS.Unlock()
-			if ok {
-				log.Println("Thread Listen send Reply")
-				chanReply <- data
-			}
-
-		}
-
-	}
-
 }

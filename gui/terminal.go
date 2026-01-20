@@ -2,12 +2,14 @@ package gui
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"log"
 	"net"
 	"os"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"sync"
 	"time"
 )
 
@@ -46,13 +48,8 @@ func GuiTerminal() {
 	}
 	utils.ConnCommu = conn
 
-	//fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
-
-	//go ThreadControl()
-
 	go src.ThreadListener(conn)
-
-	go src.ThreadHandlerRquest(conn)
+	go src.ThreadHandlerRequest(conn)
 
 	//Hanshake avec le serveur
 	ok, peerAddr := src.HandShake(utils.ServerName, conn)
@@ -83,23 +80,35 @@ func GuiTerminal() {
 			time.Sleep(timeSleep)
 			utils.CleanPeerConnected()
 			minTime = time.Now().Add(5 * time.Minute)
+			utils.MuPeerC.Lock()
 			for _, peer := range utils.PeersConnected {
 				if peer.ExpireTime.Before(minTime) {
+					if utils.DebugGlobal {
+						fmt.Println("dans le clean connected", peer.Name, ":", peer.ExpireTime)
+					}
 					minTime = peer.ExpireTime
 				}
 			}
+			utils.MuPeerC.Unlock()
 			timeSleep = time.Until(minTime)
 		}
 
 	}()
-	listPeer := src.GetPeersList()
 	time.Sleep(1 * time.Second)
 	fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
 	var peer *utils.Peer
 
 	// start to connect
 
+	_, err = os.Stat("Downloads")
+	if err != nil {
+		os.Mkdir("Downloads", 0755)
+	}
+
 	for {
+		fmt.Println("my username is ,", utils.Username)
+		listPeer := src.GetPeersList()
+		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
 		fmt.Println("List of peers : ")
 		for i, item := range listPeer {
 			fmt.Println(i, ":", item)
@@ -113,23 +122,29 @@ func GuiTerminal() {
 			ok, addr := src.HandShake(peername, utils.ConnCommu)
 			if !ok {
 				fmt.Println("cant reach choose another ")
+				continue
 			} else {
 				peer, _ = utils.GetPeer(addr)
-				break
 			}
 		} else {
 			peer, _ = utils.GetPeer(addr)
-			break
 		}
 
+		tmp1(conn, scan, peer)
+
 	}
 
-	_, err = os.Stat("Downloads")
-	if err != nil {
-		os.Mkdir("Downloads", 0755)
-	}
+}
 
-	tmp1(conn, scan, peer)
+func GetEntries2(entries map[string]([]byte), node *utils.Node) {
+	switch node.Type {
+	case utils.DIRECTORY:
+		src.GetNameEntry(node.Content, entries)
+	case utils.BIGDIRECTORY:
+		for _, item := range node.Childrens {
+			src.GetNameEntry(item.Content, entries)
+		}
+	}
 
 }
 
@@ -155,7 +170,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 			if utils.DebugGlobal {
 				fmt.Println("start ", i, "end", i+32)
 			}
-			rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse, dataReply[i:i+32], peer.Key)
+			rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), dataReply[i:i+32], peer.Key)
 			if utils.DebugGlobal {
 				fmt.Println("apres SendDatum")
 			}
@@ -182,26 +197,82 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 
 }
 
-func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
+func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
+	if dataReply[39] == utils.CHUNK {
+		return &utils.Node{
+			Type:    utils.CHUNK,
+			Content: dataReply[40:],
+		}
+	}
+
+	var wg sync.WaitGroup
+	//tabNode := make([]*utils.Node, (len(node2.Content) / 32))
+	j := 0
+
+	node := &utils.Node{
+		Type:    utils.BIG,
+		Content: dataReply[40:],
+	}
+	tabNode := make([]*utils.Node, (len(dataReply[40:]) / 32))
+
+	for i := 40; i < len(dataReply); i += 32 {
+		wg.Add(1)
+
+		//log.Println("dans ", reply[i:i+32])
+		go func(j int, hash []byte) {
+			defer wg.Done()
+			if utils.DebugGlobal {
+				log.Println("dans thread", hash)
+			}
+
+			rp, _ := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
+
+			rpfromlocal := src.SearchHashFromMap(hash)
+
+			if rp == nil {
+				tabNode = nil
+				log.Println("pas datum pour hash", hash)
+			} else {
+				tabNode[j] = GetFile(rp, peer)
+				if utils.DebugGlobal {
+					log.Println("reply==replylocal? ", bytes.Equal(rp[39:], rpfromlocal))
+					log.Println("*********************receivedata****************")
+					log.Println(rp)
+					log.Println("******************rplocal*******************************")
+					log.Println(rpfromlocal)
+				}
+
+			}
+
+		}(j, dataReply[i:i+32])
+		j++
+	}
+	wg.Wait()
+
+	node.Childrens = tabNode
+	return node
+}
+
+func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 	if utils.DebugGlobal {
 		fmt.Println("==>> Recherche de la clé public du serveur")
 		// Demande du root du serveur
 		fmt.Println("==>> Demande du root ")
 	}
-	tmp, _ := src.SendRootRequest(conn, peer.Adresse, peer.Key)
+	tmp, _ := src.SendRootRequest(conn, peer.Adresse.String(), peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
-		return
+		return -1
 	}
 
 	roohash := tmp[7 : 7+32]
 
 	// get node rooot
 
-	tmp, _ = src.SendDatumRequest(conn, peer.Adresse, roohash, peer.Key)
+	tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), roohash, peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
-		return
+		return -1
 	}
 
 	typeNode := tmp[39]
@@ -231,14 +302,20 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 		if utils.DebugGlobal {
 			fmt.Println("file enter :", entryname)
 		}
+		if entryname == "q" {
+			fmt.Println("deconnection with", peer.Name)
+			if peer.Name != utils.ServerName {
+				utils.RemovePeerConnected(peer.Name)
+			}
+			return 0
+		}
 		if !ok {
 			if entryname == ".." {
 				entries = make(map[string]([]byte))
 				parentNode, ok = getParentOfNode(root, parentNode)
 				if ok {
-					src.GetNameEntry(parentNode.Content, entries)
+					GetEntries2(entries, parentNode)
 				}
-
 			} else {
 				fmt.Println("entryname not valid")
 				continue
@@ -255,22 +332,25 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) {
 
 				} else {
 					entries = make(map[string]([]byte))
-					src.GetNameEntry(newnode.Content, entries)
 					parentNode = newnode
-
+					GetEntries2(entries, parentNode)
 				}
 			} else {
 
-				tmp, _ = src.SendDatumRequest(conn, peer.Adresse, hash, peer.Key)
+				start := time.Now()
+				tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), hash, peer.Key)
 				if len(tmp) == 0 {
 					fmt.Println("Echec de la recupération de la réponse....")
 					continue
 				}
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
 					fmt.Println("file enter :", entryname)
-					node := src.GetFile(tmp, peer)
+					node := GetFile(tmp, peer)
+					end := time.Now()
+					log.Println("time to have file ", entryname, ": ", end.Sub(start).Seconds())
 					parentNode.Childrens = append(parentNode.Childrens, node)
 					src.NodeToFic(peer, node, entryname, true)
+
 				} else {
 
 					entries = make(map[string]([]byte))

@@ -384,7 +384,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 			fmt.Println("peers[i] : ", peers[i])
 			peer := utils.FindPeerByName(peers[i])
 
-			if peer != nil && src.PeerIsInChannel(ActualChannel.Name, peer.Name, []string{peer.Adresse}) == -1 && peer.OkChannel {
+			if peer != nil && src.PeerIsInChannel(ActualChannel.Name, peer.Name, []string{peer.Adresse.String()}) == -1 && peer.OkChannel {
 				addPeers += fmt.Sprintf(`<label><input type="checkbox" name="peer-add" value="%s">%s</label>`, html.EscapeString(peer.Name), html.EscapeString(peer.Name))
 			}
 		}

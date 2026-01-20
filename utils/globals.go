@@ -69,33 +69,51 @@ type Channel struct {
 }
 
 type Peer struct {
-	Name           string
-	Key            *ecdsa.PublicKey
-	CryptoKey      *ecdh.PublicKey
-	OkCrypto       bool
-	Adresse        string
-	ExpireTime     time.Time
-	Intermediary   bool
-	sendHelloRq    bool
-	receiveHelloRq bool
-	Root           *Node
-	Chat           []string
-	OkMessage      bool
-	OkChannel      bool
+	Name         string
+	Key          *ecdsa.PublicKey
+	CryptoKey    *ecdh.PublicKey
+	OkCrypto     bool
+	Adresse      net.Addr
+	ExpireTime   time.Time
+	Intermediary bool
+	Root         *Node
+	Chat         []string
+	Slidingw     *SlidingW
+	OkMessage    bool
+	OkChannel    bool
+}
+
+type RequestS struct {
+	GetRq func() []byte
+	Rq    []byte
+	Rp    *Reply
+	RTT   int
+}
+
+type Reply struct {
+	Data    []byte
+	Timeout bool
+	N       int
+	Err     error
+}
+
+type SlidingW struct {
+	Mu            sync.Mutex
+	FenetreSended map[string]chan *Reply
+	BufferToSend  chan *RequestS
+	BufferReceive chan *Datagramme
 }
 
 type Datagramme struct {
-	SenderAddr net.Addr
 	Data       []byte
 	Size       int
+	SenderAddr net.Addr
 }
 
 type ConfidentialityKeys struct {
 	PrivateKeyCrypto *ecdh.PrivateKey
 	PublicKeyCrypto  *ecdh.PublicKey
 }
-
-const FenetreSize = 16
 
 /*
 Liste des extensions disponibles :
@@ -105,6 +123,8 @@ Liste des extensions disponibles :
   - Possibilité d'être inscrit dans un channel
 */
 
+// *** revoir si c'est la bonne manière de remplir le champs pour Hello
+const Nbr_extensions = (1 << 1) | (1 << 2)
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
@@ -126,12 +146,11 @@ var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 var Channels []*Channel = nil
 
+var ChListenToWriteHandlerRequest chan *Datagramme = make(chan *Datagramme, 1000)
+
 var OkHelloRequestServer chan bool = make(chan bool)
-
 var MuFS sync.Mutex
-var FenetreSended map[string]chan Datagramme = make(map[string]chan Datagramme)
-
-var ChListenToWriteHandlerRequest chan Datagramme = make(chan Datagramme, FenetreSize)
+var FenetreSendedGlobal map[string]chan *Datagramme = make(map[string]chan *Datagramme)
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
@@ -145,3 +164,6 @@ var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
 var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
 
 var ConnCommu *net.UDPConn = nil
+
+var MSS uint32 = 1      //
+var Seuil uint32 = 1000 //

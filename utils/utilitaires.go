@@ -4,39 +4,44 @@ import (
 	"bufio"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"io"
-	"net"
+	"log"
 	"os"
+	"sync"
+
 	"time"
 )
 
 /* *** Peers, Mutex, file's manipulation and ID request *** */
 
+var iSN uint32 = 0
+var mu sync.Mutex
+
 func GenereNewID() []byte {
+	mu.Lock()
+	defer mu.Unlock()
+	if iSN == 0 {
+		i := make([]byte, 4)
+		rand.Read(i)
+		iSN = binary.BigEndian.Uint32(i)
+	}
 	id := make([]byte, 4)
-	rand.Read(id)
+	iSN++
+	binary.BigEndian.PutUint32(id, iSN)
+
 	return id
 }
 
-func FindNamePeer(con net.Conn, peers map[string]Peer) string {
-	addrSender := con.RemoteAddr().String()
-	for _, peer := range peers {
-		if peer.Adresse == addrSender {
-			return peer.Name
-		}
-	}
-
-	return ""
-}
-
 func FindPeer(peerAddr string) *Peer {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
 	for _, peer := range PeersConnected {
-		if peer.Adresse == peerAddr {
+		if peer.Adresse.String() == peerAddr {
 			return peer
 		}
 	}
-
 	return nil
 }
 
@@ -53,8 +58,8 @@ func FindPeerByName(peerName string) *Peer {
 func AddPeerConnected(newpeer *Peer) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
-	PeersConnected[newpeer.Adresse] = newpeer
-	NameAddrConnect[newpeer.Name] = newpeer.Adresse
+	PeersConnected[newpeer.Adresse.String()] = newpeer
+	NameAddrConnect[newpeer.Name] = newpeer.Adresse.String()
 }
 
 func GetPeer(addr string) (*Peer, bool) {
@@ -76,7 +81,10 @@ func RemovePeerConnected(peername string) bool {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
 	peeradr, ok := NameAddrConnect[peername]
-	delete(PeersConnected, peeradr)
+	if ok {
+		delete(PeersConnected, peeradr)
+		delete(NameAddrConnect, peername)
+	}
 	return ok
 
 }
@@ -84,17 +92,22 @@ func RemovePeerConnected(peername string) bool {
 func CleanPeerConnected() {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()
-	listToclean := []Peer{}
+	listToclean := []*Peer{}
 	for _, item := range PeersConnected {
 		if item.ExpireTime.Before(time.Now()) {
-			listToclean = append(listToclean, *item)
+			if DebugGlobal {
+				fmt.Println("dans le clean connected", item.Name, ":", item.ExpireTime)
+			}
+
+			listToclean = append(listToclean, item)
 		}
 	}
 
 	for _, item := range listToclean {
 		adr := item.Adresse
 		name := item.Name
-		delete(PeersConnected, adr)
+		log.Println(name, "is delete from connected liste")
+		delete(PeersConnected, adr.String())
 		delete(NameAddrConnect, name)
 	}
 }
@@ -132,11 +145,11 @@ func CreateFileFromContent(peerName string, fileName string, data []byte) bool {
 func ContentFile(name string) []byte {
 	file, err := os.ReadFile(name)
 	if err == os.ErrNotExist {
-		fmt.Println("Error while opening the non existing file %s", name)
+		fmt.Printf("Error while opening the non existing file %s\n", name)
 		return nil
 	}
 	if err != nil {
-		fmt.Println("(ContentFile) Error while opening the file %s : ", name, err)
+		fmt.Printf("(ContentFile) Error while opening the file %s : %s\n", name, err)
 		return nil
 	}
 
@@ -146,7 +159,7 @@ func ContentFile(name string) []byte {
 func CopyFile(src string, dst string) bool {
 	fic, err := os.Open(src)
 	if err != nil {
-		fmt.Println("(copyFileOpen) Error while opening the file %s : ", src, err)
+		fmt.Printf("(copyFileOpen) Error while opening the file %s : %s\n", src, err)
 		return false
 	}
 	defer fic.Close()
@@ -158,14 +171,14 @@ func CopyFile(src string, dst string) bool {
 
 	fic2, err := os.Create(dst)
 	if err != nil {
-		fmt.Println("(copyFileCreate)Error while creating the file %s : ", dst, err)
+		fmt.Printf("(copyFileCreate)Error while creating the file %s : %s\n", dst, err)
 		return false
 	}
 	defer fic2.Close()
 
 	_, err = io.Copy(fic2, fic)
 	if err != nil {
-		fmt.Println("(copyFileCopy)Error while copying the file %s to %s : ", src, dst, err)
+		fmt.Printf("(copyFileCopy)Error while copying the file %s to %s : %s\n", src, dst, err)
 		return false
 	}
 

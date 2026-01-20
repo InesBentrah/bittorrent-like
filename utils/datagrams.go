@@ -3,6 +3,7 @@ package utils
 import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"log"
@@ -63,7 +64,7 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
+func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
 	if reply && accept {
 		lValue := len(node.Content)
 		msg := make([]byte, 7+32+1+lValue)
@@ -73,12 +74,14 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, k
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
 
-		copy(msg[7:], GetHashOfNode(node))
+		copy(msg[7:], GetHashOfNode(*node))
 		msg[39] = uint8(node.Type)
 		if node.Type == CHUNK && key != nil {
 			copy(msg[40:], Encryption(node.Content, key))
 		} else {
-			fmt.Println("node content :", node.Content)
+			if DebugGlobal {
+				fmt.Println("node content :", node.Content)
+			}
 			copy(msg[40:], node.Content)
 		}
 
@@ -101,6 +104,44 @@ func GetDatum(id uint32, reply bool, accept bool, node Node, hashforRq []byte, k
 	}
 }
 
+func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforRq []byte, key *ecdh.PublicKey) []byte {
+	if reply && accept {
+		lValue := len(replyContent)
+		msg := make([]byte, 7+32+lValue)
+
+		binary.BigEndian.PutUint32(msg[0:4], id)
+		msg[4] = DataReply
+
+		binary.BigEndian.PutUint16(msg[5:7], uint16(32+lValue))
+		//fmt.Println("len rplu", lValue+32)
+
+		hash := sha256.Sum256(replyContent)
+		copy(msg[7:], hash[:])
+		if replyContent[0] == CHUNK && key != nil {
+			msg[39] = replyContent[0]
+			copy(msg[40:], Encryption(replyContent[1:], key))
+		} else {
+			copy(msg[39:], replyContent)
+		}
+
+		return msg
+	} else {
+		msg := make([]byte, 39)
+
+		binary.BigEndian.PutUint32(msg[0:4], id)
+		if reply {
+			msg[4] = uint8(NoDataReply)
+		} else {
+			msg[4] = uint8(DataRequest)
+		}
+
+		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
+
+		copy(msg[7:], hashforRq)
+
+		return msg
+	}
+}
 func GetNatTraversal(id uint32, reply bool, ipv4 bool, ip string, port uint16) []byte {
 	var msg []byte
 	var ipBytes []byte
