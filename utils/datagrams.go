@@ -66,7 +66,7 @@ func GetPing(id uint32, reply bool) []byte {
 
 func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
 	var msg []byte
-
+	fmt.Println("apel de getdATUM")
 	if reply && accept {
 		if key != nil {
 			hashAndValue := make([]byte, 0, 32+1+len(node.Content))
@@ -109,9 +109,9 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 		if key != nil && !reply {
 			var encrypted []byte
 			encrypted = Encryption(hashforRq, key)
-			lHash := len(encrypted)
+			lHash := len(hashforRq)
 
-			msg = make([]byte, 7+lHash)
+			msg = make([]byte, 7+len(encrypted))
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			binary.BigEndian.PutUint16(msg[5:7], uint16(lHash))
@@ -138,6 +138,7 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 
 func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforRq []byte, key *ecdh.PublicKey) []byte {
 	var msg []byte
+	fmt.Println("appel GetDatum2")
 	if reply && accept {
 		if key != nil {
 			hash := sha256.Sum256(replyContent)
@@ -146,9 +147,9 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 			fmt.Println("body avant encryption ", hashAndValue)
 
 			encrypted := Encryption(hashAndValue[:], key)
-			lValue := len(encrypted)
+			lValue := len(hashAndValue)
 
-			msg = make([]byte, 7+lValue)
+			msg = make([]byte, 7+len(encrypted))
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = DataReply
@@ -178,9 +179,9 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 	} else {
 		if key != nil && !reply {
 			encrypted := Encryption(hashforRq, key)
-			lValue := len(encrypted)
+			lValue := len(hashforRq)
 
-			msg = make([]byte, 7+lValue)
+			msg = make([]byte, 7+len(encrypted))
 
 			fmt.Println("avant encrypte hash", hashforRq)
 
