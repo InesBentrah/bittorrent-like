@@ -75,6 +75,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 
 		//Hanshake avec le serveur
 
+		fmt.Println("Premier appel de handshake...")
 		ok, peerAddr := src.HandShake(utils.ServerName, conn)
 		if !ok {
 			log.Fatal("Can't reach server")
@@ -83,10 +84,12 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 
 			go func() {
+				var x int
 				for {
 					time.Sleep(10 * time.Minute)
 					if src.Subscribe(utils.Username, utils.PublicKey) {
 						fmt.Println("Succeed to publish key")
+						fmt.Println("Apppel n°", x, "de handshake...")
 						ok, _ := src.HandShake(utils.ServerName, conn)
 						if !ok {
 							log.Fatal("Can't reach server")

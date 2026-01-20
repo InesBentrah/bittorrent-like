@@ -275,12 +275,16 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 		case utils.SecretReply:
 			fmt.Println("==>> Reception d'un SecretReply")
+
 			if !(utils.VerifySignature(buffer[7+length:], destPublicKey, buffer[:7+length])) {
+				fmt.Println("PAS LA BONNE SIGNATURE !!!!!!")
 				if utils.DebugGlobal {
 					log.Println("PAS LA BONNE SIGNATURE !!!!!!")
 				}
 				SendErrorReply(conn, destAddr, idReply, "bad Signature")
 			} else {
+
+				fmt.Println("Reconstruction de la cle public crypto reçu !!!!")
 				keyReconstructed, _ := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
 
 				peer, _ := utils.GetPeer(destAddr.String())
@@ -499,6 +503,8 @@ func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *e
 
 func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 	log.Println("*** SendSecretRequest ***")
+
+	fmt.Println("Mon secret crypto envoyé: ", utils.CryptoKeys.PublicKeyCrypto)
 
 	getRequest := func() []byte {
 		id := utils.GenereNewID()
@@ -819,9 +825,11 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		} else {
 
 			if SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey) != nil {
+				fmt.Println("Succes de l'envoie du HelloRequest")
 				peerAddr = item
 				break
 			} else {
+				fmt.Println("(handshake) NATTraversal")
 				NATTraversal(conn, item, utils.PrivateKey)
 				data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
 				if data != nil {
@@ -832,6 +840,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 		}
 	}
+
 	if peerName == utils.ServerName && fisrtHandshake {
 		<-utils.OkHelloRequestServer
 		fisrtHandshake = false
@@ -840,6 +849,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	intermediary, crypto, message, channel := false, false, false, false
 
 	if data != nil {
+		fmt.Println("Mise en place des options choisis")
 		extensions := binary.BigEndian.Uint32(data[7:11])
 		intermediary, crypto, message, channel = utils.GetExtensionsAutorized(extensions)
 	}
@@ -853,6 +863,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	}
 
 	if !ok {
+		fmt.Println("AJOUT D'UN NOUVEAU PEER !!!")
 		newPeer := &utils.Peer{
 			Name:         peerName,
 			Key:          peerPublicKey,
@@ -873,13 +884,17 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		peer = newPeer
 		go KeepAlive(conn, peerAddr)
 		go ThreadWrite(conn, newPeer)
+
 	} else {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
 	}
 
+	fmt.Println("Creation de la socket udp ...")
 	netPeerAddr, _ := net.ResolveUDPAddr("udp", peerAddr)
 
+	fmt.Println("Est que l'on va envoyer le secret ?")
 	if peer != nil && utils.OkConfi && peer.OkCrypto {
+		fmt.Println("ET OUIIIIIIII, ON ENVOIE !!!")
 		SendSecretRequest(conn, netPeerAddr)
 	}
 
