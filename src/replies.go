@@ -51,8 +51,10 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			if peer.CryptoKey != nil {
 				copy(bufferNotEncrypted, data[0:7])
 				copy(bufferNotEncrypted[7:], utils.Decryption(data[7:7+length], peer.CryptoKey))
+				fmt.Println("body after decryption : ", bufferNotEncrypted[7:])
 			} else {
 				bufferNotEncrypted = data
+				fmt.Println("body without decryption : ", bufferNotEncrypted[7:])
 			}
 
 			return SendDatumReply(conn, senderAddr, id, bufferNotEncrypted, privateKey)
@@ -265,7 +267,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 	//log.Println("return node type", node.Type)
 
 	if content == nil {
-		DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, content, nil, nil), privateKey)
+		DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, content, nil, peer.CryptoKey), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
 		DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, peer.CryptoKey)

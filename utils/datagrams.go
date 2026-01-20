@@ -100,6 +100,7 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 		}
 
 		if key != nil && !reply {
+			fmt.Println("ENCRYPTABGE GETDATUM DATAREQ")
 			copy(msg[7:], Encryption(hashforRq, key))
 		} else {
 			copy(msg[7:], hashforRq)
@@ -147,6 +148,7 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 		fmt.Println("avant encrypte hash", hashforRq)
 
 		if key != nil && !reply {
+			fmt.Println("ENCRYPTABGE GETDATUM2 DATAREQ")
 			copy(msg[7:], Encryption(hashforRq, key))
 			fmt.Println("apre decrypte hash", msg[7:])
 		} else {

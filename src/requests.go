@@ -684,7 +684,7 @@ func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, private
 	getRequest := func() []byte {
 		var DatumReply []byte
 		if content == nil {
-			DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, nil, nil, nil), privateKey)
+			DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, nil, nil, peer.CryptoKey), privateKey)
 			fmt.Println("Hash unknown !!!")
 		} else {
 			DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, peer.CryptoKey)

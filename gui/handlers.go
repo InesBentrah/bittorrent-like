@@ -232,6 +232,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("Handshake with peer", ActualPeerName, "done")
 
 		data, _ := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
+		fmt.Println("--- data asked (du root) --- : ", data[7:39])
 		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), data[7:39], peer.Key)
 
 		fmt.Println("Root asked")
