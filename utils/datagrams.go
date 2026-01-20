@@ -65,101 +65,151 @@ func GetPing(id uint32, reply bool) []byte {
 }
 
 func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
+	var msg []byte
+
 	if reply && accept {
-		lValue := len(node.Content)
-		msg := make([]byte, 7+32+1+lValue)
-
-		binary.BigEndian.PutUint32(msg[0:4], id)
-		msg[4] = DataReply
-
-		binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
-
-		msg[39] = uint8(node.Type)
 		if key != nil {
-			hashAndValue := append(GetHashOfNode(*node), node.Content...)
-			copy(msg[7:], Encryption(hashAndValue, key))
+			hashAndValue := make([]byte, 0, 32+1+len(node.Content))
+			hashAndValue = append(hashAndValue, GetHashOfNode(*node)...)
+			hashAndValue = append(hashAndValue, uint8(node.Type))
+			hashAndValue = append(hashAndValue, node.Content...)
+
+			encryption := Encryption(hashAndValue, key)
+			lValue := len(encryption)
+
+			msg = make([]byte, 7+lValue)
+
+			binary.BigEndian.PutUint32(msg[0:4], id)
+			msg[4] = DataReply
+
+			binary.BigEndian.PutUint16(msg[5:7], uint16(lValue))
+
+			copy(msg[7:], encryption)
 			fmt.Println("hash non encrypté : ", GetHashOfNode(*node))
 			fmt.Println("value non encrypté : ", node.Content)
 		} else {
 			if DebugGlobal {
 				fmt.Println("node content :", node.Content)
 			}
+			lValue := len(node.Content)
+			msg = make([]byte, 7+32+1+lValue)
+
+			binary.BigEndian.PutUint32(msg[0:4], id)
+			msg[4] = DataReply
+
+			binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
+
+			msg[39] = uint8(node.Type)
 			copy(msg[7:], GetHashOfNode(*node))
 			copy(msg[40:], node.Content)
 		}
 
 		return msg
 	} else {
-		msg := make([]byte, 39)
+		if key != nil && !reply {
+			var encrypted []byte
+			encrypted = Encryption(hashforRq, key)
+			lHash := len(encrypted)
 
-		binary.BigEndian.PutUint32(msg[0:4], id)
+			msg = make([]byte, 7+lHash)
+
+			binary.BigEndian.PutUint32(msg[0:4], id)
+			binary.BigEndian.PutUint16(msg[5:7], uint16(lHash))
+
+			fmt.Println("ENCRYPTABGE GETDATUM DATAREQ")
+			copy(msg[7:], encrypted)
+		} else {
+			msg = make([]byte, 39)
+
+			binary.BigEndian.PutUint32(msg[0:4], id)
+			binary.BigEndian.PutUint16(msg[5:7], uint16(32))
+			copy(msg[7:], hashforRq)
+		}
+
 		if reply {
 			msg[4] = uint8(NoDataReply)
 		} else {
 			msg[4] = uint8(DataRequest)
 		}
-
-		if key != nil && !reply {
-			fmt.Println("ENCRYPTABGE GETDATUM DATAREQ")
-			copy(msg[7:], Encryption(hashforRq, key))
-		} else {
-			copy(msg[7:], hashforRq)
-		}
-
-		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
 
 		return msg
 	}
 }
 
 func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforRq []byte, key *ecdh.PublicKey) []byte {
+	var msg []byte
 	if reply && accept {
-		lValue := len(replyContent)
-		msg := make([]byte, 7+32+lValue)
-
-		binary.BigEndian.PutUint32(msg[0:4], id)
-		msg[4] = DataReply
-
-		binary.BigEndian.PutUint16(msg[5:7], uint16(32+lValue))
-		//fmt.Println("len rplu", lValue+32)
-
-		hash := sha256.Sum256(replyContent)
-		copy(msg[7:], hash[:])
 		if key != nil {
+			hash := sha256.Sum256(replyContent)
 			hashAndValue := append(hash[:], replyContent...)
-			fmt.Println("body ", hashAndValue)
-			copy(msg[7:], Encryption(hashAndValue[:], key))
+
+			fmt.Println("body avant encryption ", hashAndValue)
+
+			encrypted := Encryption(hashAndValue[:], key)
+			lValue := len(encrypted)
+
+			msg = make([]byte, 7+lValue)
+
+			binary.BigEndian.PutUint32(msg[0:4], id)
+			msg[4] = DataReply
+
+			binary.BigEndian.PutUint16(msg[5:7], uint16(lValue))
+			//fmt.Println("len rplu", lValue+32)
+
+			copy(msg[7:], encrypted)
 			fmt.Println("body après encryption : ", msg[7:])
+
 		} else {
+			lValue := len(replyContent)
+			msg = make([]byte, 7+32+lValue)
+
+			binary.BigEndian.PutUint32(msg[0:4], id)
+			msg[4] = DataReply
+
+			binary.BigEndian.PutUint16(msg[5:7], uint16(32+lValue))
+			//fmt.Println("len rplu", lValue+32)
+
+			hash := sha256.Sum256(replyContent)
 			copy(msg[7:], hash[:])
 			copy(msg[39:], replyContent)
 		}
 
 		return msg
 	} else {
-		msg := make([]byte, 39)
+		if key != nil && !reply {
+			encrypted := Encryption(hashforRq, key)
+			lValue := len(encrypted)
+
+			msg = make([]byte, 7+lValue)
+
+			fmt.Println("avant encrypte hash", hashforRq)
+
+			fmt.Println("ENCRYPTABGE GETDATUM2 DATAREQ")
+			binary.BigEndian.PutUint16(msg[5:7], uint16(lValue))
+
+			copy(msg[7:], encrypted)
+			fmt.Println("apre decrypte hash", msg[7:])
+		} else {
+			msg = make([]byte, 39)
+
+			binary.BigEndian.PutUint16(msg[5:7], uint16(32))
+
+			fmt.Println("avant encrypte hash", hashforRq)
+			copy(msg[7:], hashforRq)
+		}
 
 		binary.BigEndian.PutUint32(msg[0:4], id)
+
 		if reply {
 			msg[4] = uint8(NoDataReply)
 		} else {
 			msg[4] = uint8(DataRequest)
 		}
-		fmt.Println("avant encrypte hash", hashforRq)
-
-		if key != nil && !reply {
-			fmt.Println("ENCRYPTABGE GETDATUM2 DATAREQ")
-			copy(msg[7:], Encryption(hashforRq, key))
-			fmt.Println("apre decrypte hash", msg[7:])
-		} else {
-			copy(msg[7:], hashforRq)
-		}
-
-		binary.BigEndian.PutUint16(msg[5:7], uint16(32))
 
 		return msg
 	}
 }
+
 func GetNatTraversal(id uint32, reply bool, ipv4 bool, ip string, port uint16) []byte {
 	var msg []byte
 	var ipBytes []byte

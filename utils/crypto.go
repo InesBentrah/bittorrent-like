@@ -145,7 +145,7 @@ func Decryption(encrypted []byte, key *ecdh.PublicKey) []byte {
 
 	data, err := aescgm.Open(nil, nonce, encrypted, nil)
 	if err != nil {
-		fmt.Println("Error while decrypting the message : the message is too short")
+		fmt.Println("Error while decrypting the message : ", err)
 		return nil
 	}
 
