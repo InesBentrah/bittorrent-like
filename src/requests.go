@@ -852,6 +852,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		fmt.Println("Mise en place des options choisis")
 		extensions := binary.BigEndian.Uint32(data[7:11])
 		intermediary, crypto, message, channel = utils.GetExtensionsAutorized(extensions)
+		fmt.Println("intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
 	}
 
 	peer, ok := utils.GetPeer(peerAddr)

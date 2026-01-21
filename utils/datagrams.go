@@ -23,6 +23,10 @@ func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) 
 	}
 	binary.BigEndian.PutUint16(msg[5:7], uint16(lenBody))
 	extensions := (BoolToInt(OkIntermediary) << 1) | (BoolToInt(OkConfi) << 2) | (BoolToInt(OkMessage) << 3) | (BoolToInt(OkChannel) << 4)
+
+	intermediary, crypto, message, channel := GetExtensionsAutorized(uint32(extensions))
+	fmt.Println("intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
+
 	binary.BigEndian.PutUint32(msg[7:11], uint32(extensions))
 
 	for i, item := range []byte(name) {

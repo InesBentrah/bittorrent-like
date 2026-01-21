@@ -261,6 +261,9 @@ func communicationPeer(w http.ResponseWriter, r *http.Request) {
 
 	tree, tmp := communicationSetting()
 	chat := ""
+	fmt.Println("okmessage moi : ", utils.OkMessage)
+	fmt.Println("okmessage peer : ", ActualPeer.OkMessage)
+
 	if utils.OkMessage && ActualPeer.OkMessage {
 		chat = `
 				<div class="chat">
