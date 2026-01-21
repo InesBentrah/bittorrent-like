@@ -1079,11 +1079,12 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 
 				if !ok {
 					log.Println("pas de stop")
+				} else {
+					log.Println("encore le stop? encore attends reply ?", ok2)
+					go func(msg *utils.RequestS, stopt chan bool) {
+						lancerTimer(msg, timeout, stopt)
+					}(rq, stop)
 				}
-
-				go func(msg *utils.RequestS, stopt chan bool) {
-					lancerTimer(msg, timeout, stopt)
-				}(rq, stop)
 
 			}
 

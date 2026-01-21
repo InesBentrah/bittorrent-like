@@ -189,6 +189,7 @@ func CreateNode(filename string) *utils.Node {
 		return CreateBig(file, info.Size(), 0)
 		// >= 1 Big
 	} else {
+
 		var wg sync.WaitGroup
 		var startindex int64 = 0
 		chunkBig := int64(1024 * 32)
@@ -200,8 +201,8 @@ func CreateNode(filename string) *utils.Node {
 		}
 
 		sizenode := chunkBig
-		for i := int64(0); i < totalBig; i++ {
 
+		for i := int64(0); i < totalBig; i++ {
 			wg.Add(1)
 
 			go func(z int64, index int64, sizeNode int64) {
