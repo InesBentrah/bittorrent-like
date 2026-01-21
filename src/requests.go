@@ -189,7 +189,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				return nil, -1
 			}
 
-			var bufferNotEncrypted []byte = make([]byte, length+7)
+			var bufferNotEncrypted []byte = make([]byte, len(buffer))
 
 			if peer.CryptoKey != nil {
 				copy(bufferNotEncrypted, buffer[0:7])
@@ -198,11 +198,11 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			} else {
 				bufferNotEncrypted = buffer
 			}
+			fmt.Println("value decrypte : ", bufferNotEncrypted[7:])
 
 			data := bufferNotEncrypted[7+32 : 7+length]
 			if peer.CryptoKey != nil {
 				data = buffer[7+32 : 7+length]
-				fmt.Println("value decrypte : ", data)
 			}
 			hashdata := sha256.Sum256(data)
 
@@ -210,10 +210,10 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				fmt.Println("len body", length)
 				fmt.Println("value : ", data)
 				fmt.Println("data len :", len(data))
-				fmt.Println("HashReplY ", bufferNotEncrypted[7:7+32])
-				fmt.Println("Hash(data) ", hashdata)
-			}
 
+			}
+			fmt.Println("HashReplY ", bufferNotEncrypted[7:7+32])
+			fmt.Println("Hash(data) ", hashdata)
 			if peer.CryptoKey != nil {
 				if !bytes.Equal(hashdata[:], bufferNotEncrypted[7:7+32]) {
 					log.Println("hash(DATA) != hashReply")
@@ -908,7 +908,7 @@ func ThreadListener(conn *net.UDPConn) {
 	log.Println("*** ThreadListener ***")
 
 	for {
-		buffer := make([]byte, 1500)
+		buffer := make([]byte, 2000)
 		n, srcAddr, err := conn.ReadFrom(buffer)
 		if err != nil {
 			log.Fatal(err)
@@ -919,8 +919,9 @@ func ThreadListener(conn *net.UDPConn) {
 		// 	log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
 
 		// }
+		log.Println("nombre octets receive", n)
 		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
-		log.Println("ThreadListener", "content ", buffer[7:7+binary.BigEndian.Uint16(buffer[5:7])])
+		log.Println("ThreadListener", "content ", buffer[7:])
 
 		if n < 7 {
 			continue
@@ -1051,11 +1052,13 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 		}
 
 		for _, rq := range TabToSend[:count] {
-			_, err := conn.WriteTo(rq.Rq, peer.Adresse)
+			fmt.Println("len rq avant envoi ", len(rq.Rq), "typmsg", rq.Rq[4])
+			n, err := conn.WriteTo(rq.Rq, peer.Adresse)
 			key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
 			peer.Slidingw.Mu.Lock()
 			ChanRp := peer.Slidingw.FenetreSended[key]
 			peer.Slidingw.Mu.Unlock()
+			log.Println("WRITE ", n, "octets")
 
 			if err != nil {
 				log.Println(err)

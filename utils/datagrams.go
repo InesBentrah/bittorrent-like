@@ -158,6 +158,7 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 			//fmt.Println("len rplu", lValue+32)
 
 			copy(msg[7:], encrypted)
+			fmt.Println("len encryted body", len(encrypted))
 			fmt.Println("body après encryption : ", msg[7:])
 
 		} else {
@@ -174,7 +175,7 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 			copy(msg[7:], hash[:])
 			copy(msg[39:], replyContent)
 		}
-
+		fmt.Println("taille msg ", len(msg))
 		return msg
 	} else {
 		if key != nil && !reply {
@@ -206,6 +207,7 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 		} else {
 			msg[4] = uint8(DataRequest)
 		}
+		fmt.Println("taille msg ", len(msg))
 
 		return msg
 	}

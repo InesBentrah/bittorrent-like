@@ -51,7 +51,8 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			if peer.CryptoKey != nil {
 				copy(bufferNotEncrypted, data[0:7])
 				copy(bufferNotEncrypted[7:], utils.Decryption(data[7:], peer.CryptoKey))
-				bufferNotEncrypted = bufferNotEncrypted[7 : 7+length]
+				bufferNotEncrypted = bufferNotEncrypted[:7+length]
+
 				fmt.Println("body after decryption : ", bufferNotEncrypted[7:])
 			} else {
 				bufferNotEncrypted = data
