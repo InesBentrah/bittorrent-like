@@ -122,7 +122,8 @@ func UploadFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uploadHandler(w, r)
+	http.Redirect(w, r, "/check-files", http.StatusSeeOther)
+
 }
 
 func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +131,15 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("*** PAS DE ROOT ***")
 		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 	}
+
+	if !ValidationFile {
+		fmt.Println("Creation de rooot vide ")
+		utils.Root = src.CreateTree([]string{})
+		src.InitArbreMap()
+		ValidationFile = true
+	}
+
+	src.PrintArbre(utils.Root)
 
 	ActualPeer = nil
 	ActualPeerName = ""

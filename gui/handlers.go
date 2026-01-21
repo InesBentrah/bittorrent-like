@@ -198,7 +198,10 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	utils.Root = src.CreateTree(filesnames)
 	src.InitArbreMap()
 
+	fmt.Println("CREATION DU ROOT")
+	src.PrintArbre(utils.Root)
 	ValidationFile = true
+
 	http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 }
 
@@ -238,6 +241,11 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 		data, _ := src.SendRootRequest(utils.ConnCommu, peer.Adresse.String(), peer.Key)
 		fmt.Println("--- data asked (du root) --- : ", data[7:39])
 		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), data[7:39], peer.Key)
+
+		if CurrentHashAsked[4] != utils.DataReply {
+			fmt.Println("CE N'EST PAS UNE DATAREPLY !!!!")
+			return
+		}
 
 		fmt.Println("Root asked")
 		root := &utils.Node{
