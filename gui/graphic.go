@@ -130,16 +130,19 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 	if utils.Root == nil {
 		fmt.Println("*** PAS DE ROOT ***")
 		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
+		return
 	}
 
-	if !ValidationFile {
-		fmt.Println("Creation de rooot vide ")
-		utils.Root = src.CreateTree([]string{})
-		src.InitArbreMap()
-		ValidationFile = true
-	}
+	// if !ValidationFile {
+	// 	fmt.Println("Creation de rooot vide ")
+	// 	utils.Root = src.CreateTree([]string{})
+	// 	src.InitArbreMap()
 
-	src.PrintArbre(utils.Root)
+	// 	fmt.Println("(choose) passage de validationfile a true")
+	// }
+
+	// fmt.Println("PRINT DE CHOOSE")
+	// src.PrintArbre(utils.Root)
 
 	ActualPeer = nil
 	ActualPeerName = ""

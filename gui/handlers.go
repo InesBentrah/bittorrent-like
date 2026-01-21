@@ -125,6 +125,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if len(fileHeaders) == 0 {
 		utils.Root = src.CreateTree([]string{})
 
+		fmt.Println("(upload) passage de validationfile a true")
 		ValidationFile = true
 		fmt.Println("==>> Redirection vers /share-files")
 		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
@@ -199,7 +200,10 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	src.InitArbreMap()
 
 	fmt.Println("CREATION DU ROOT")
+	fmt.Println("PRINT DE UPLOAD")
 	src.PrintArbre(utils.Root)
+
+	fmt.Println("(uploadddd) passage de validationfile a true")
 	ValidationFile = true
 
 	http.Redirect(w, r, "/share-files", http.StatusSeeOther)
