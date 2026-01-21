@@ -2,7 +2,6 @@ package gui
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"log"
 	"net"
@@ -222,24 +221,12 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 			if utils.DebugGlobal {
 				log.Println("dans thread", hash)
 			}
-
 			rp, _ := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
-
-			rpfromlocal := src.SearchHashFromMap(hash)
-
 			if rp == nil {
 				tabNode = nil
 				log.Println("pas datum pour hash", hash)
 			} else {
 				tabNode[j] = GetFile(rp, peer)
-				if utils.DebugGlobal {
-					log.Println("reply==replylocal? ", bytes.Equal(rp[39:], rpfromlocal))
-					log.Println("*********************receivedata****************")
-					log.Println(rp)
-					log.Println("******************rplocal*******************************")
-					log.Println(rpfromlocal)
-				}
-
 			}
 
 		}(j, dataReply[i:i+32])

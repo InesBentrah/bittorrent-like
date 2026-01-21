@@ -199,7 +199,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				bufferNotEncrypted = buffer
 			}
 			//fmt.Println("value decrypte : ", bufferNotEncrypted[7:])
-
+			fmt.Println("datareply reeive ", len(bufferNotEncrypted), "octet", "champs len", length, "len(buffer[7:7+length])", len(bufferNotEncrypted[7:]))
 			data := bufferNotEncrypted[7+32 : 7+length]
 			hashdata := sha256.Sum256(data)
 
