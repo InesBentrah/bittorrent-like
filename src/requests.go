@@ -919,7 +919,7 @@ func ThreadListener(conn *net.UDPConn) {
 		// }
 		log.Println("nombre octets receive", n, "from ", srcAddr.String())
 		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
-		//log.Println("ThreadListener", "content ", buffer[7:n])
+		log.Println("ThreadListener", "content ", buffer[7:n])
 
 		if n < 7 {
 			continue

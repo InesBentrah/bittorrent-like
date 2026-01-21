@@ -51,8 +51,6 @@ func NameGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func UploadFiles(w http.ResponseWriter, r *http.Request) {
-	utils.Root = &utils.Node{}
-
 	if utils.Username == "" {
 		http.Redirect(w, r, "/name-get", http.StatusSeeOther)
 	}

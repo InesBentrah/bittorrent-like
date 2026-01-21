@@ -264,6 +264,8 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		fmt.Println("Hash demandé : ", data[7:39])
 
 	}
+	fmt.Println("Hash demandé : ", data[7:39])
+
 	//node, ty := SearchFromHash(utils.Root, data[7:39], peer)
 
 	content := SearchHashFromMap(data[7:39])
