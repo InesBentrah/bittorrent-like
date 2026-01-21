@@ -201,9 +201,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			fmt.Println("value decrypte : ", bufferNotEncrypted[7:])
 
 			data := bufferNotEncrypted[7+32 : 7+length]
-			if peer.CryptoKey != nil {
-				data = buffer[7+32 : 7+length]
-			}
 			hashdata := sha256.Sum256(data)
 
 			if utils.DebugGlobal {
