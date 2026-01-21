@@ -852,7 +852,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		fmt.Println("Mise en place des options choisis")
 		extensions := binary.BigEndian.Uint32(data[7:11])
 		intermediary, crypto, message, channel = utils.GetExtensionsAutorized(extensions)
-		fmt.Println("intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
+		fmt.Println("(HandShake)intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
 	}
 
 	peer, ok := utils.GetPeer(peerAddr)
@@ -891,8 +891,15 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 	}
 
+	fmt.Println("")
 	fmt.Println("Creation de la socket udp ...")
 	netPeerAddr, _ := net.ResolveUDPAddr("udp", peerAddr)
+
+	fmt.Println("ok apres ajout dans handshake", ok)
+	fmt.Println("intermediary", peer.Intermediary)
+	fmt.Println("crypto", peer.OkCrypto)
+	fmt.Println("message", peer.OkMessage)
+	fmt.Println("channel", peer.OkChannel)
 
 	fmt.Println("Est que l'on va envoyer le secret ?")
 	if peer != nil && utils.OkConfi && peer.OkCrypto {
