@@ -65,7 +65,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		//fmt.Println(binary.BigEndian.Uint32(request[0:4]))
 		log.Printf("SEND chchannel=%v\n", ChanRp)
 		rp = <-ChanRp
-		fmt.Println("reply receive type", rp.Data[4])
 
 		if utils.DebugGlobal {
 			muCount.Lock()
@@ -80,6 +79,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return nil, -1
 		}
 		buffer = rp.Data
+		fmt.Println("reply receive type", rp.Data[4])
 
 		// Teste si on a bien l'entete
 		if len(buffer) < 7 {
@@ -198,7 +198,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			} else {
 				bufferNotEncrypted = buffer
 			}
-			fmt.Println("value decrypte : ", bufferNotEncrypted[7:])
+			//fmt.Println("value decrypte : ", bufferNotEncrypted[7:])
 
 			data := bufferNotEncrypted[7+32 : 7+length]
 			hashdata := sha256.Sum256(data)
@@ -209,8 +209,8 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				fmt.Println("data len :", len(data))
 
 			}
-			fmt.Println("HashReplY ", bufferNotEncrypted[7:7+32])
-			fmt.Println("Hash(data) ", hashdata)
+			//fmt.Println("HashReplY ", bufferNotEncrypted[7:7+32])
+			//fmt.Println("Hash(data) ", hashdata)
 			if peer.CryptoKey != nil {
 				if !bytes.Equal(hashdata[:], bufferNotEncrypted[7:7+32]) {
 					log.Println("hash(DATA) != hashReply")
@@ -917,9 +917,9 @@ func ThreadListener(conn *net.UDPConn) {
 		// 	log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
 
 		// }
-		log.Println("nombre octets receive", n)
+		log.Println("nombre octets receive", n, "from ", srcAddr.String())
 		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
-		log.Println("ThreadListener", "content ", buffer[7:])
+		//log.Println("ThreadListener", "content ", buffer[7:n])
 
 		if n < 7 {
 			continue
