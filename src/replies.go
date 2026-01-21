@@ -199,6 +199,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 					BufferReceive: make(chan *utils.Datagramme, 5000),
 				},
 			}
+		go ThreadWrite(conn, newPeer)
 		utils.AddPeerConnected(newPeer)
 
 	}

@@ -158,7 +158,7 @@ const TestTree = false
 const ThreadDebug = false
 const DebugGlobal = false
 
-const InteractionTerminal = false
+const InteractionTerminal = true
 
 var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
 var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)

@@ -28,14 +28,6 @@ func GuiTerminal() {
 		utils.Username = scan.Text()
 		fmt.Println("You enter name \"" + utils.Username + "\"")
 		if src.Subscribe(utils.Username, utils.PublicKey) {
-			go func() {
-				for {
-					time.Sleep(10 * time.Minute)
-					if src.Subscribe(utils.Username, utils.PublicKey) {
-						fmt.Println("Succeed to publish key")
-					}
-				}
-			}()
 			break
 		} else {
 			fmt.Println("The name has already used , try an another")
@@ -60,12 +52,18 @@ func GuiTerminal() {
 		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 		go func() {
 			for {
+				log.Println("lancer le thread de republication")
 				time.Sleep(10 * time.Minute)
 				if src.Subscribe(utils.Username, utils.PublicKey) {
-					fmt.Println("Published the key")
-					src.HandShake(utils.ServerName, conn)
+					log.Println("Published the key")
+					ok, _ := src.HandShake(utils.ServerName, conn)
+					if ok {
+						log.Println("hanshake succede with server")
+					} else {
+						log.Println("handshake failed with server")
+					}
 				} else {
-					fmt.Println("Not published ")
+					fmt.Println(" publishedfaileds")
 				}
 			}
 

@@ -63,9 +63,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		var rp *utils.Reply
 
 		//fmt.Println(binary.BigEndian.Uint32(request[0:4]))
-		//log.Printf("SEND chchannel=%v\n", ChanRp)
+		log.Printf("SEND chchannel=%v\n", ChanRp)
 		rp = <-ChanRp
-		//fmt.Println(binary.BigEndian.Uint32(request[0:4]))
+		fmt.Println("reply receive type", rp.Data[4])
 
 		if utils.DebugGlobal {
 			muCount.Lock()
@@ -751,7 +751,7 @@ func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, private
 }
 
 func KeepAlive(conn *net.UDPConn, destAddr string) {
-	fmt.Println("*** KEEPALIVE ***")
+	fmt.Println("*** KEEPALIVE *** with", destAddr)
 
 	for {
 		_, ok := utils.GetPeer(destAddr)
@@ -763,11 +763,11 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 
 		if SendPingRequest(conn, destAddr) != nil {
 			if utils.DebugGlobal {
-				log.Println("succed : keepalive")
+				log.Println("succed : keepalive : ", destAddr)
 			}
 		} else {
 			if utils.DebugGlobal {
-				log.Println("failed : keepalive")
+				log.Println("failed : keepalive", destAddr)
 			}
 			peer, _ := utils.GetPeer(destAddr)
 			HandShake(peer.Name, conn)
@@ -887,6 +887,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 	} else {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
+
 	}
 
 	fmt.Println("Creation de la socket udp ...")
