@@ -116,14 +116,27 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
 
 	if err := r.ParseMultipartForm(maxUploadSize); err != nil {
-		http.Error(w, "Fichiers trop gros ou requête invalide", http.StatusBadRequest)
-		return
+		// 	// http.Error(w, "Fichiers trop gros ou requête invalide", http.StatusBadRequest)
+		fmt.Println("Error : ", err)
 	}
 
 	// Récupère la liste des fichiers
+	fmt.Println("Verification de la taille du multipartform : ", r.MultipartForm)
+	if r.MultipartForm == nil || r.MultipartForm.File == nil {
+		utils.Root = src.CreateTree([]string{})
+		src.InitArbreMap()
+		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
+		return
+	}
+
+	fmt.Println("OTUT VA BIENGGGGGG")
+
 	fileHeaders := r.MultipartForm.File["files"]
+	fmt.Println("OTUT VA BIENGGGGGG x 2")
+
 	if len(fileHeaders) == 0 {
 		utils.Root = src.CreateTree([]string{})
+		src.InitArbreMap()
 
 		fmt.Println("(upload) passage de validationfile a true")
 		ValidationFile = true
@@ -187,7 +200,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	files, err := os.ReadDir("./uploads")
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("uplaod apres un readdir : ", err)
 	}
 	var filesnames []string
 

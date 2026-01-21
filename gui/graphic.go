@@ -88,7 +88,7 @@ func UploadFiles(w http.ResponseWriter, r *http.Request) {
 			<div class="forms">
 				<div class="form-container">
 					<h2>Select your files</h2>
-					<form method="post" action="/share-files" enctype="multipart/form-data">
+					<form method="post" action="/check-files" enctype="multipart/form-data">
 						<input type="file" id="files" name="files" multiple />
 						<br><br>
 						<h6>All files ready while be copied into the folder "uploads".</h6>
@@ -122,6 +122,7 @@ func UploadFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	fmt.Println("ON VIENT DE LA FONCTION UPLOAD FILE ET ON REDIRECT")
 	http.Redirect(w, r, "/check-files", http.StatusSeeOther)
 
 }
