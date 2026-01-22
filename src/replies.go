@@ -490,8 +490,11 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	fmt.Println("(secretReply) data reçu (donc secret signé)  ", data)
 
 	len := binary.BigEndian.Uint16(data[5:7])
-	keyReconstructed, _ := ecdh.P256().NewPublicKey(data[7 : 7+len])
-
+	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+len])
+	if err != nil {
+		fmt.Println("Error while trying to reconstruct key : ", err)
+		return -1
+	}
 	fmt.Println("Cle crypto reçu : ", keyReconstructed)
 	fmt.Println(" Ma cle crypto envoyé : ", utils.CryptoKeys.PublicKeyCrypto)
 

@@ -284,7 +284,11 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			} else {
 
 				fmt.Println("Reconstruction de la cle public crypto reçu !!!!")
-				keyReconstructed, _ := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
+				keyReconstructed, err := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
+				if err != nil {
+					log.Println("SendRequest...SecretReply)", err)
+					return nil, -1
+				}
 
 				peer, _ := utils.GetPeer(destAddr.String())
 				peer.CryptoKey = keyReconstructed
@@ -846,7 +850,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			return false, ""
 		} else {
 
-			data := SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
+			data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
 			if data != nil {
 				fmt.Println("Succes de l'envoie du HelloRequest")
 				peerAddr = item
@@ -925,7 +929,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	fmt.Println("channel", peer.OkChannel)
 
 	fmt.Println("Est que l'on va envoyer le secret ?")
-	if peer != nil && utils.OkConfi && peer.OkCrypto {
+	if peer != nil && utils.OkConfi && peer.OkCrypto && peer.CryptoKey == nil {
 		fmt.Println("ET OUIIIIIIII, ON ENVOIE !!!")
 		SendSecretRequest(conn, netPeerAddr)
 	}
