@@ -532,6 +532,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 	var channelMembers []net.Addr = nil
 	for _, item := range tmp[1:] {
+		if item == "" {
+			continue
+		}
 		addr, _ := net.ResolveUDPAddr("udp", item)
 		channelMembers = append(channelMembers, addr)
 	}

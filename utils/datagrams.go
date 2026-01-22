@@ -343,6 +343,9 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 			x := 0
 			tmp := []string{}
 			for _, item := range channel.Peers {
+				if item == nil {
+					continue
+				}
 				tmp = append(tmp, item.String())
 				x += len(item.String()) + 1
 			}
