@@ -656,12 +656,14 @@ func SendMembersChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *e
 	// }
 	// data, _ = SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
 
-	for _, peer := range utils.GetPeers() {
-		netAddr, err := net.ResolveUDPAddr("udp", peer.Adresse.String())
+	for _, peerAddr := range channel.Peers {
+		netAddr, err := net.ResolveUDPAddr("udp", peerAddr.String())
 		if err != nil {
 			fmt.Println("Problème lors de la creation de la socket")
 			return nil
 		}
+
+		peer := utils.FindPeer(peerAddr.String())
 
 		data, _ = SendRequest(conn, netAddr, peer.Key, okreply, getRequest)
 	}

@@ -26,7 +26,11 @@ func PeerIsInChannel(channelName string, addrs []string) int {
 func AddPeerFromChannel(channelName string, members []net.Addr) {
 	channel := FindChannelByName(channelName)
 	if channel != nil {
-		channel.Peers = append(channel.Peers, members...)
+		for _, peerAddr := range members {
+			if PeerIsInChannel(channelName, []string{peerAddr.String()}) == -1 {
+				channel.Peers = append(channel.Peers, peerAddr)
+			}
+		}
 		return
 	}
 	fmt.Println("Channel not found!!!!")
