@@ -715,9 +715,9 @@ func SendExitChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *ecds
 
 func SendMessageChannel(conn *net.UDPConn, channelName string, message string, isCreator bool, privateKey *ecdsa.PrivateKey) []byte {
 	if utils.DebugGlobal {
-		fmt.Println("*** ExitChannelRequest ***")
+		fmt.Println("*** MessageChannelRequest ***")
 	}
-	fmt.Println("*** ExitChannelRequest ***")
+	fmt.Println("*** MessageChannelRequest ***")
 
 	id := utils.GenereNewID()
 	buf := make([]byte, len(message)+len(utils.Username)+3)
@@ -728,7 +728,7 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 
 	channel := FindChannelByName(channelName)
 	data := []byte{}
-	if !isCreator {
+	if isCreator {
 		for i := 0; i < len(channel.Peers); i += 1 {
 			peer, _ := utils.GetPeer(channel.Peers[i].String())
 			getRequest := func() []byte {

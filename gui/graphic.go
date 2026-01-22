@@ -316,27 +316,27 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 
 	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
 
+	tmp := ""
+	for i := 0; i < len(ActualChannel.Chat); i++ {
+		tmp += fmt.Sprintf(`<div class="chat">%s</div>`, html.EscapeString(ActualChannel.Chat[i]))
+	}
 	chat := ""
 	chat +=
 		`
-		<img src="/icons/messages.png" class="icon"><span>Chat</span>
-			<form action="/channel-handler" method="post" enctype="multipart/form-data">
-				<div class ="messages">
+		<img src="/icons/messages.png" class="icon"><span>Chat with members of %s</span>
+		<br><br><br>
+		<div class ="messages">					
+			%s
+		</div>
+		<br>
+		<form action="/channel-handler" method="post" enctype="multipart/form-data">
+			<input type="text" name="message" placeholder="Enter your message">
+			<br>
+			<input type="file" name="file"><meta charset="UTF-8">
+			<input type="submit" value="Send">
+		</form>
 		`
-	for i := 0; i < len(ActualChannel.Chat); i++ {
-		chat += fmt.Sprintf(`<div class="chat">%s</div>`, html.EscapeString(ActualChannel.Chat[i]))
-	}
-
-	chat +=
-		`
-				</div>
-				<br>
-				<input type="text" name="message" placeholder="Enter your message">
-				<br>
-				<input type="file" name="file"><meta charset="UTF-8">
-				<input type="submit" value="Send">
-			</form>
-		`
+	chat = fmt.Sprintf(chat, ActualChannel.Name, tmp)
 
 	addPeers := `<ul class="add-peers">`
 	peersList := `<ul class="peer-list">`
@@ -425,7 +425,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 				<form action="/channel-handler" method="get" class="back-form">
 					%s
 				</form>
-				</div>
+			</div>
 			<div class="chat">
 				%s
 			</div>
@@ -446,7 +446,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 		</body>
 		</html>`
 
-	fmt.Fprintf(w, data, actionsMembers, ActualChannelName, chat, peersList, addPeers)
+	fmt.Fprintf(w, data, ActualChannelName, actionsMembers, chat, peersList, addPeers)
 }
 
 func createChannel(w http.ResponseWriter, r *http.Request) {

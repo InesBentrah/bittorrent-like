@@ -394,6 +394,8 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 
 	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
+	fmt.Println("JE SUIS LE CREATEURRRR")
+
 	selectedPeers := []*utils.Peer{}
 
 	if peers, ok := r.Form["peer-rm"]; ok {
@@ -408,6 +410,8 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 			selectedPeers = append(selectedPeers, peer)
 		}
 	}
+
+	r.ParseMultipartForm(50 << 20)
 
 	fmt.Println("Nbrs de peers concernés dans l'actions channel : ", len(selectedPeers))
 	fmt.Println("Peers concernés dans l'actions channel : ", selectedPeers)
@@ -476,6 +480,8 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		src.AddPeerFromChannel(ActualChannelName, selectedPeersAddr)
 		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
+	} else {
+		fmt.Println("rien ud tout mdrrr")
 	}
 
 	http.Redirect(w, r, "/channel", http.StatusSeeOther)
@@ -536,7 +542,9 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 		tmp := src.PeerIsInChannel(ActualChannel.Name, src.GetPeerAdresses(utils.Username))
 		isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
 
-		if tmp != -1 && !isCreator {
+		fmt.Println("isCreator : ", isCreator)
+		fmt.Println("tmp (indice de placement dans le channel "+ActualChannelName+") : ", tmp)
+		if tmp != -1 || isCreator {
 			ActualChannel = src.FindChannelByName(ActualChannel.Name)
 			http.Redirect(w, r, "/channel", http.StatusSeeOther)
 			return
