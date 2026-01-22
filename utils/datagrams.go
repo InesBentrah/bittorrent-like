@@ -70,7 +70,7 @@ func GetPing(id uint32, reply bool) []byte {
 
 func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
 	var msg []byte
-	fmt.Println("apel de getdATUM")
+	//fmt.Println("apel de getdATUM")
 	if reply && accept {
 		if key != nil {
 			hashAndValue := make([]byte, 0, 32+1+len(node.Content))
@@ -142,7 +142,7 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 
 func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforRq []byte, key *ecdh.PublicKey) []byte {
 	var msg []byte
-	fmt.Println("appel GetDatum2")
+	//fmt.Println("appel GetDatum2")
 	if reply && accept {
 		if key != nil {
 			hash := sha256.Sum256(replyContent)

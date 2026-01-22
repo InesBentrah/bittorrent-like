@@ -58,13 +58,13 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			RTT:   utils.RTTi,
 		}
 
-		fmt.Println("request send ", request, "typemsg", request[4])
+		//fmt.Println("request send ", request, "typemsg", request[4])
 		peer.Slidingw.BufferToSend <- Rq
 		//log.Println(peer.Name, peer.Slidingw)
 		var rp *utils.Reply
 
 		//fmt.Println(binary.BigEndian.Uint32(request[0:4]))
-		log.Printf("SEND chchannel=%v\n", ChanRp)
+		//log.Printf("SEND chchannel=%v\n", ChanRp)
 		rp = <-ChanRp
 
 		if utils.DebugGlobal {
@@ -80,7 +80,6 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return nil, -1
 		}
 		buffer = rp.Data
-		fmt.Println("reply receive type", rp.Data[4])
 
 		// Teste si on a bien l'entete
 		if len(buffer) < 7 {
@@ -200,7 +199,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				bufferNotEncrypted = buffer
 			}
 			//fmt.Println("value decrypte : ", bufferNotEncrypted[7:])
-			fmt.Println("datareply reeive ", len(bufferNotEncrypted), "octet", "champs len", length, "len(buffer[7:7+length])", len(bufferNotEncrypted[7:]))
+			//fmt.Println("datareply reeive ", len(bufferNotEncrypted), "octet", "champs len", length, "len(buffer[7:7+length])", len(bufferNotEncrypted[7:]))
 			data := bufferNotEncrypted[7+32 : 7+length]
 			hashdata := sha256.Sum256(data)
 
@@ -881,10 +880,14 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	intermediary, crypto, message, channel := false, false, false, false
 
 	if data != nil {
-		fmt.Println("Mise en place des options choisis")
 		extensions := binary.BigEndian.Uint32(data[7:11])
 		intermediary, crypto, message, channel = utils.GetExtensionsAutorized(uint32(extensions))
-		fmt.Println("(HandShake)intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
+		if utils.DebugGlobal {
+			fmt.Println("Mise en place des options choisis")
+			fmt.Println("(HandShake)intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
+
+		}
+
 	}
 
 	peer, ok := utils.GetPeer(peerAddr)
@@ -922,20 +925,25 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 		peer.ExpireTime = time.Now().Add(5 * time.Minute)
 
 	}
+	if utils.DebugGlobal {
+		fmt.Println("")
+		fmt.Println("Creation de la socket udp ...")
+		fmt.Println("ok apres ajout dans handshake", ok)
+		fmt.Println("intermediary", peer.Intermediary)
+		fmt.Println("crypto", peer.OkCrypto)
+		fmt.Println("message", peer.OkMessage)
+		fmt.Println("channel", peer.OkChannel)
+		fmt.Println("Est que l'on va envoyer le secret ?")
 
-	fmt.Println("")
-	fmt.Println("Creation de la socket udp ...")
+	}
+
 	netPeerAddr, _ := net.ResolveUDPAddr("udp", peerAddr)
 
-	fmt.Println("ok apres ajout dans handshake", ok)
-	fmt.Println("intermediary", peer.Intermediary)
-	fmt.Println("crypto", peer.OkCrypto)
-	fmt.Println("message", peer.OkMessage)
-	fmt.Println("channel", peer.OkChannel)
-
-	fmt.Println("Est que l'on va envoyer le secret ?")
 	if peer != nil && utils.OkConfi && peer.OkCrypto && peer.CryptoKey == nil {
-		fmt.Println("ET OUIIIIIIII, ON ENVOIE !!!")
+		if utils.DebugGlobal {
+			fmt.Println("ET OUIIIIIIII, ON ENVOIE !!!")
+		}
+
 		SendSecretRequest(conn, netPeerAddr)
 
 	}
@@ -958,9 +966,7 @@ func ThreadListener(conn *net.UDPConn) {
 		// 	log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
 
 		// }
-		log.Println("nombre octets receive", n, "from ", srcAddr.String())
-		log.Println("ThreadListener", "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
-		log.Println("ThreadListener", "content ", buffer[7:n])
+		log.Println("receive nombre octets receive", n, "from ", srcAddr.String(), "type msg ", buffer[4], "id", binary.BigEndian.Uint32(buffer[0:4]))
 
 		if n < 7 {
 			continue
@@ -1059,45 +1065,66 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 
 	for {
 		count := len(TabToSend)
+
+		// if PEER is disconnected , no need to send request
 		_, ok := utils.GetPeer(peer.Adresse.String())
 		if !ok {
 			log.Println("peer : ", peer.Name, "/", peer.Adresse, "has disconnected")
 			break
 		}
-		if count+threadcount < int(CWND) {
-			for {
-				select {
-				case rq := <-peer.Slidingw.BufferToSend:
-					TabToSend = append(TabToSend, rq)
-					key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
-					FenetreSended[key] = make(chan bool, 1)
-					count++
-					countRqreci++
+
+		// count is size of the request to send   , threadcount is the request waiting acks
+		// so count + threadcount need to be lt int(CWND)
+
+		for count+threadcount < int(CWND) {
+
+			select {
+
+			// remplit le tab s'il y a des places libre
+			case rq := <-peer.Slidingw.BufferToSend:
+				TabToSend = append(TabToSend, rq)
+				// create a channel for stop the timer
+				key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
+				FenetreSended[key] = make(chan bool, 1)
+
+				// count is the number of the rq to send
+				count++
+				// countRqrec counting number of request
+				countRqreci++
+				if utils.DebugGlobal {
 					log.Println("Total rq receive ", countRqreci)
-					continue
-				default:
 				}
-				if count == 0 && countRqreci <= countACKSrec {
-					time.Sleep(time.Duration(TimeToCheckRq) * time.Millisecond)
-					//log.Println("sleep, len(tab):", len(TabToSend), "count:", count, "threadcount", threadcount, "threadglobal", threadGlobal)
-
-				} else {
-					break
-				}
+				continue
+			default:
 			}
+			// if there are no request to send and non ACKS to receive then we sleep a while
+			if count == 0 && countRqreci <= countACKSrec {
+				time.Sleep(time.Duration(TimeToCheckRq) * time.Millisecond)
+			} else {
+				break
+			}
+		}
 
-		} else {
+		// if the number of request to send is gt CWND
+		if count+threadcount > int(CWND) {
 			count = max(0, int(CWND)-threadcount)
 		}
 
+		// we send all
 		for _, rq := range TabToSend[:count] {
-			fmt.Println("len rq avant envoi ", len(rq.Rq), "typmsg", rq.Rq[4])
+			if utils.DebugGlobal {
+				fmt.Println("len rq avant envoi ", len(rq.Rq), "typmsg", rq.Rq[4])
+			}
+			// envoir
 			n, err := conn.WriteTo(rq.Rq, peer.Adresse)
+
+			// recuperer le channel de reply
 			key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
 			peer.Slidingw.Mu.Lock()
-			ChanRp := peer.Slidingw.FenetreSended[key]
+			ChanRp, hasReader := peer.Slidingw.FenetreSended[key]
 			peer.Slidingw.Mu.Unlock()
-			log.Println("WRITE ", n, "octets")
+
+			log.Println("WRITE ", n, "octets to ", peer.Adresse.String(), "typemsg", rq.Rq[4], "id", key)
 
 			if err != nil {
 				log.Println(err)
@@ -1105,30 +1132,31 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 					Err: err,
 				}
 			} else {
-
-				peer.Slidingw.Mu.Lock()
-				_, ok2 := peer.Slidingw.FenetreSended[key]
-				peer.Slidingw.Mu.Unlock()
-
-				if !ok2 {
+				// s'il n'existe de channel raply -> pas de lecteur .
+				if !hasReader {
 					continue
 				}
 
-				stop, ok := FenetreSended[key]
+				stop, hasrq := FenetreSended[key]
 
 				TabWaitAcksCourant[key] = false
 
-				if !ok {
+				if !hasrq {
 					log.Println("pas de stop")
 				} else {
-					log.Println("encore le stop? encore attends reply ?", ok2)
+					//log.Println("encore le stop?", hasrq, "encore attends reply ?", ok)
+					threadcount++
+
 					go func(msg *utils.RequestS, stopt chan bool) {
 						lancerTimer(msg, timeout, stopt)
 					}(rq, stop)
 				}
 
 			}
+		}
 
+		if count != 0 {
+			log.Println("à la fin d'envoie threadcount", threadcount, "taille de fenetre : ", CWND, "count to send ", count)
 		}
 
 		TabToSend = TabToSend[count:]
@@ -1139,44 +1167,41 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 				key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rp.Data[0:4]))
 
 				peer.Slidingw.Mu.Lock()
-				ChanRp, ok1 := peer.Slidingw.FenetreSended[key]
+				ChanRp, hasReader := peer.Slidingw.FenetreSended[key]
 				peer.Slidingw.Mu.Unlock()
-				stop, ok := FenetreSended[key]
 
-				if ok {
-
-					stop <- true
-
-					if ok1 {
-						ChanRp <- &utils.Reply{
-							Data:    rp.Data,
-							Timeout: false,
-						}
-						countACKSrec++
-					} else {
-
-					}
-
+				if hasReader {
+					// on suprimer le requete dans la fenetre
 					peer.Slidingw.Mu.Lock()
 					delete(peer.Slidingw.FenetreSended, key)
 					peer.Slidingw.Mu.Unlock()
+
+					ChanRp <- &utils.Reply{
+						Data:    rp.Data,
+						Timeout: false,
+					}
+					countACKSrec++
+
+					if CWND < Seuil {
+						CWND++
+					} else {
+						countACKS++
+						if countACKS == int(CWND) {
+							CWND++
+						}
+					}
+					threadcount--
+
+					//log.Println("receive data total rq receive", countRqreci, "total ACKreceive", countACKSrec, "threadlancer", threadcount)
+
+				}
+
+				stop, hasStop := FenetreSended[key]
+
+				if hasStop {
+					stop <- true
 					delete(FenetreSended, key)
 
-					_, ok := TabWaitAcksCourant[key]
-					if ok {
-						if CWND < Seuil {
-							CWND++
-						} else {
-							countACKS++
-							if countACKS == int(CWND) {
-								CWND++
-							}
-						}
-						threadcount--
-					}
-					//log.Println("receive data total rq receive", countRqreci, "total ACKreceive", countACKSrec, "threadlancer", threadcount)
-				} else {
-					//log.Println("ignorer msg id ", key, "typemsg", rp.Data[4])
 				}
 				continue
 
@@ -1194,19 +1219,24 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 			if rq.RTT >= utils.RTTseuil {
 
 				peer.Slidingw.Mu.Lock()
-				ChanRp, ok := peer.Slidingw.FenetreSended[key]
+				ChanRp, hasReader := peer.Slidingw.FenetreSended[key]
 				peer.Slidingw.Mu.Unlock()
 
-				if ok {
+				if hasReader {
 					select {
 					case ChanRp <- &utils.Reply{
 						Timeout: true,
 					}:
-						log.Println("timeout send")
+						if utils.DebugGlobal {
+							log.Println("timeout send")
+						}
 					default:
-						log.Println("timeout can't send")
+						if utils.DebugGlobal {
+							log.Println("timeout can't send")
+						}
 
 					}
+					countACKSrec++
 				} else {
 					log.Println("PLUS DE CHANEL RTT SEUIL")
 				}
@@ -1214,30 +1244,28 @@ func ThreadWrite(conn *net.UDPConn, peer *utils.Peer) {
 				peer.Slidingw.Mu.Lock()
 				delete(peer.Slidingw.FenetreSended, key)
 				peer.Slidingw.Mu.Unlock()
-
 				delete(FenetreSended, key)
 
 			} else {
+				// timeout < RTTseuil faut garder stop
 				key := fmt.Sprintf("%d", binary.BigEndian.Uint32(rq.Rq[0:4]))
 
 				peer.Slidingw.Mu.Lock()
-				_, ok := peer.Slidingw.FenetreSended[key]
+				_, hasReader := peer.Slidingw.FenetreSended[key]
 				peer.Slidingw.Mu.Unlock()
 
-				if ok {
+				if hasReader {
 					TabToSend = append(TabToSend, rq)
 				}
-				_, ok = TabWaitAcksCourant[key]
-				if ok {
-					threadcount = 0
-					TabWaitAcksCourant = make(map[string]bool)
-					Seuil = Seuil / 2
-					CWND = utils.MSS
-				}
-
 			}
-			//log.Println(" len(tab):", len(TabToSend), "count:", count, "threadcount", threadcount, "threadglobal", threadGlobal)
-			//log.Println("timeout : CWND", CWND)
+
+			_, ok = TabWaitAcksCourant[key]
+			if ok {
+				threadcount = 0
+				TabWaitAcksCourant = make(map[string]bool)
+				Seuil = Seuil / 2
+				CWND = utils.MSS
+			}
 
 		default:
 		}
