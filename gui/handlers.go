@@ -378,6 +378,13 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func channelHandler(w http.ResponseWriter, r *http.Request) {
+	//Section print
+	fmt.Println("*** channelHandler ***")
+	fmt.Println("ActualChannelName : ", ActualChannelName)
+	fmt.Println("liste des peers du channel:", ActualChannel.Peers)
+	c := src.FindChannelByName(ActualChannelName)
+	fmt.Println("liste des peers duchannel (mais appel direct le channel au cas où) :", c.Peers)
+
 	fmt.Println("*** channelHandler ***")
 	if ActualChannel == nil {
 		http.Redirect(w, r, "/chooseCommunication", http.StatusSeeOther)
@@ -386,13 +393,20 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseForm()
 
-	selectedPeers := []string{}
+	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
+	selectedPeers := []*utils.Peer{}
 
 	if peers, ok := r.Form["peer-rm"]; ok {
-		selectedPeers = append(selectedPeers, peers...)
+		for _, peerName := range peers {
+			peer := utils.FindPeerByName(peerName)
+			selectedPeers = append(selectedPeers, peer)
+		}
 	}
 	if peers, ok := r.Form["peer-add"]; ok {
-		selectedPeers = append(selectedPeers, peers...)
+		for _, peerName := range peers {
+			peer := utils.FindPeerByName(peerName)
+			selectedPeers = append(selectedPeers, peer)
+		}
 	}
 
 	fmt.Println("Nbrs de peers concernés dans l'actions channel : ", len(selectedPeers))
@@ -426,7 +440,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		netAddr, err := net.ResolveUDPAddr("udp", src.GetPeerAdresses(utils.Username)[0])
 		if err == nil {
-			src.SendDataChannel(utils.ConnCommu, ActualChannelName, src.CreateTree(files).Content, utils.PrivateKey, netAddr)
+			src.SendDataChannel(utils.ConnCommu, ActualChannelName, src.CreateTree(files).Content, isCreator, utils.PrivateKey, netAddr)
 		}
 
 		if len(fileHeaders) > 1 {
@@ -436,24 +450,32 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 	} else if r.FormValue("quit") != "" {
-		fmt.Println("(actionchannel)Quitter le channel")
-		src.SendExitChannel(utils.ConnCommu, ActualChannelName, utils.PrivateKey)
+		fmt.Println("(actionchannel) Quitter le channel")
+		src.SendExitChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
 
 	} else if r.Form.Get("message") != "" {
 		fmt.Println("(actionchannel)Envoyer un message")
-		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, html.EscapeString(r.Form.Get("message")), utils.PrivateKey)
+		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, html.EscapeString(r.Form.Get("message")), isCreator, utils.PrivateKey)
 
 	} else if r.FormValue("action-rm") != "" {
 		fmt.Println("(actionchannel)Expulser des peers")
-		for i := 0; i < len(selectedPeers); i++ {
-			src.SendExpulsionChannel(utils.ConnCommu, ActualChannelName, selectedPeers[i], utils.PrivateKey)
+
+		for _, peer := range selectedPeers {
+			src.RemovePeerFromChannel(ActualChannelName, peer.Adresse)
+			msgLeave := fmt.Sprintf("%s a quitte le channel", peer.Name)
+			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, msgLeave, true, utils.PrivateKey)
 		}
+		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
 
 	} else if r.FormValue("action-add") != "" {
 		fmt.Println("(actionchannel)Inviter des peers")
-		for i := 0; i < len(selectedPeers); i++ {
-			src.SendJoinChannel(utils.ConnCommu, ActualChannelName, selectedPeers[i], utils.PrivateKey)
+
+		var selectedPeersAddr []net.Addr
+		for _, peer := range selectedPeers {
+			selectedPeersAddr = append(selectedPeersAddr, peer.Adresse)
 		}
+		src.AddPeerFromChannel(ActualChannelName, selectedPeersAddr)
+		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
 	}
 
 	http.Redirect(w, r, "/channel", http.StatusSeeOther)
@@ -472,16 +494,17 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("create-channel") != "" {
 
 		fmt.Println("(createOrJoin) create channel")
-		if r.Form.Get("channel-name") != "" {
+		channelName := r.Form.Get("channel-name")
+		if channelName != "" {
 			fmt.Println("il y a un name")
-			if src.FindChannelByName(r.Form.Get("name")) == nil {
+			if src.FindChannelByName(channelName) == nil {
 				fmt.Println("on creer un nouveau channel vu que celui ci n'existe pas dans ma liste")
 				// je justifie tout de suite le fait que l'on teste juste sur les groupes que dont user est membre (ou createur).
 				// On a des applications de communications qu ne bloque pas les groupes de mêmes noms donc tester sur les groupes d'user est déjà ça...
 				newChannel := &utils.Channel{
-					Name:    r.Form.Get("name"),
+					Name:    channelName,
 					Creator: src.GetPeerAdresses(utils.Username),
-					Peers:   []*utils.Peer{},
+					Peers:   []net.Addr{},
 					Chat:    []string{},
 				}
 				fmt.Println("nombres de channels membres : ", len(utils.Channels))
@@ -491,8 +514,9 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 				fmt.Println("Apres ajout du channels dans notre liste")
 				fmt.Println("nombres de channels membres : ", len(utils.Channels))
 				ActualChannel = newChannel
-				ActualChannelName = r.Form.Get("name")
+				ActualChannelName = channelName
 
+				src.SendCreateChannel(utils.ConnCommu, newChannel, utils.PrivateKey)
 				http.Redirect(w, r, "/channel", http.StatusSeeOther)
 				return
 			} else {
@@ -508,9 +532,11 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 
 	} else if r.FormValue("enter-channel") != "" && ActualChannelName != "" {
 
-		tmp := src.PeerIsInChannel(ActualChannel.Name, utils.Username, src.GetPeerAdresses(utils.Username))
+		ActualChannel = src.FindChannelByName(ActualChannelName)
+		tmp := src.PeerIsInChannel(ActualChannel.Name, src.GetPeerAdresses(utils.Username))
+		isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
 
-		if tmp != -1 {
+		if tmp != -1 && !isCreator {
 			ActualChannel = src.FindChannelByName(ActualChannel.Name)
 			http.Redirect(w, r, "/channel", http.StatusSeeOther)
 			return

@@ -69,6 +69,19 @@ func GetPeer(addr string) (*Peer, bool) {
 	return value, ok
 }
 
+func GetPeers() []*Peer {
+	MuPeerC.Lock()
+	defer MuPeerC.Unlock()
+
+	var res []*Peer
+
+	for _, peer := range PeersConnected {
+		res = append(res, peer)
+	}
+
+	return res
+}
+
 func GetPeerAddr(peername string) (string, bool) {
 	MuPeerC.Lock()
 	defer MuPeerC.Unlock()

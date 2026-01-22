@@ -3,56 +3,52 @@ package src
 import (
 	"bytes"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"protocoles-internet/utils"
 	"sync"
 )
 
-func PeerIsInChannel(name string, peerName string, addrs []string) int {
-	for _, channel := range utils.Channels {
+func PeerIsInChannel(channelName string, addrs []string) int {
+	channel := FindChannelByName(channelName)
+	if channel != nil {
 		for i, p := range channel.Peers {
-			if p.Name == peerName && ContainsSlice([]string{p.Adresse.String()}, addrs) {
+			if ContainsSlice([]string{p.String()}, addrs) {
 				return i
 			}
 		}
 	}
+
 	return -1
 }
 
-func AddPeerFromChannel(name string, peer *utils.Peer, addrs []string) {
-	for _, channel := range utils.Channels {
-		if channel.Name == name {
-			isIn := PeerIsInChannel(name, peer.Name, addrs)
-
-			if isIn != -1 {
-				channel.Peers = append(channel.Peers, peer)
-			}
-
-			return
-		}
+func AddPeerFromChannel(channelName string, members []net.Addr) {
+	channel := FindChannelByName(channelName)
+	if channel != nil {
+		channel.Peers = append(channel.Peers, members...)
+		return
 	}
 	fmt.Println("Channel not found!!!!")
 }
 
-func RemovePeerFromChannel(name string, peer *utils.Peer, addrs []string) {
-	for _, channel := range utils.Channels {
-		if channel.Name == name {
-			indexPeer := PeerIsInChannel(name, peer.Name, addrs)
+func RemovePeerFromChannel(channelName string, peerAddr net.Addr) {
+	channel := FindChannelByName(channelName)
+	if channel != nil {
+		indexPeer := PeerIsInChannel(channelName, []string{peerAddr.String()})
 
-			if indexPeer != -1 {
-				channel.Peers = append(channel.Peers[:indexPeer], channel.Peers[indexPeer+1:]...)
-			}
-
-			return
+		if indexPeer != -1 {
+			channel.Peers = append(channel.Peers[:indexPeer], channel.Peers[indexPeer+1:]...)
 		}
+
+		return
 	}
 	fmt.Println("Channel not found!!!!")
 }
 
-func FindChannelByName(name string) *utils.Channel {
+func FindChannelByName(channelName string) *utils.Channel {
 	for _, channel := range utils.Channels {
-		if channel.Name == name {
+		if channel.Name == channelName {
 			return channel
 		}
 	}
@@ -92,14 +88,14 @@ func ContainsSlice(tab1, tab2 []string) bool {
 	return true
 }
 
-func DownloadAll(hash []byte, path string, peer *utils.Peer) {
+func DownloadAll(hash []byte, path string, peer *utils.Peer) string {
 	fmt.Println("*** downloadAll ***")
 	fmt.Print("path : ", path)
 
 	data, l := SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
 	if l <= 40 && data[39] == utils.NoDataReply {
 		fmt.Println("Failure while asking data")
-		return
+		return ""
 	}
 
 	switch data[39] {
@@ -111,7 +107,7 @@ func DownloadAll(hash []byte, path string, peer *utils.Peer) {
 			NodeToFic(peer, node, path, false)
 		} else {
 			fmt.Println("(downloadAll) aie aie aie...")
-			return
+			return path
 		}
 	case utils.DIRECTORY:
 		fmt.Println("(directory)path :", path)
@@ -120,7 +116,7 @@ func DownloadAll(hash []byte, path string, peer *utils.Peer) {
 		err := os.MkdirAll(path, 0755)
 		if err != nil {
 			fmt.Println("(dir) Error while creating the directory : ", err)
-			return
+			return ""
 		}
 
 		for i := 0; i+64 <= len(entries); i += 64 {
@@ -140,6 +136,8 @@ func DownloadAll(hash []byte, path string, peer *utils.Peer) {
 	default:
 		fmt.Println("(downloadAll)aie aie aieeeeee")
 	}
+
+	return path
 }
 
 func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {

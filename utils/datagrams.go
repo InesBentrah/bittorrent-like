@@ -68,7 +68,7 @@ func GetPing(id uint32, reply bool) []byte {
 	return msg
 }
 
-func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, key *ecdh.PublicKey) []byte {
+func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, channelFile bool, key *ecdh.PublicKey) []byte {
 	var msg []byte
 	fmt.Println("apel de getdATUM")
 	if reply && accept {
@@ -85,6 +85,9 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = DataReply
+			if channelFile {
+				msg[4] = ChannelFile
+			}
 
 			binary.BigEndian.PutUint16(msg[5:7], uint16(lValue))
 
@@ -100,6 +103,9 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = DataReply
+			if channelFile {
+				msg[4] = ChannelFile
+			}
 
 			binary.BigEndian.PutUint16(msg[5:7], uint16(32+1+lValue))
 
@@ -132,6 +138,8 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 
 		if reply {
 			msg[4] = uint8(NoDataReply)
+		} else if channelFile {
+			msg[4] = ChannelFile
 		} else {
 			msg[4] = uint8(DataRequest)
 		}
@@ -140,7 +148,7 @@ func GetDatum(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, 
 	}
 }
 
-func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforRq []byte, key *ecdh.PublicKey) []byte {
+func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforRq []byte, channelFile bool, key *ecdh.PublicKey) []byte {
 	var msg []byte
 	fmt.Println("appel GetDatum2")
 	if reply && accept {
@@ -157,7 +165,9 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = DataReply
-
+			if channelFile {
+				msg[4] = ChannelFile
+			}
 			binary.BigEndian.PutUint16(msg[5:7], uint16(lValue))
 			//fmt.Println("len rplu", lValue+32)
 
@@ -171,6 +181,9 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = DataReply
+			if channelFile {
+				msg[4] = ChannelFile
+			}
 
 			binary.BigEndian.PutUint16(msg[5:7], uint16(32+lValue))
 			//fmt.Println("len rplu", lValue+32)
@@ -208,6 +221,8 @@ func GetDatum2(id uint32, reply bool, accept bool, replyContent []byte, hashforR
 
 		if reply {
 			msg[4] = uint8(NoDataReply)
+		} else if channelFile {
+			msg[4] = ChannelFile
 		} else {
 			msg[4] = uint8(DataRequest)
 		}
@@ -279,9 +294,9 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
 	return SignMessage(msg, PrivateKey)
 }
 
-func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMessage bool, privateKey *ecdsa.PrivateKey, key *ecdh.PublicKey) []byte {
+func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMessage bool, privateKey *ecdsa.PrivateKey) []byte {
 	sizemsg := 1024 - 64 // 64 pour la signature
-	if key != nil && len(chatmsg)+12+16 > sizemsg {
+	if cryptoKey != nil && len(chatmsg)+12+16 > sizemsg {
 		log.Panic("msg too long need : len(msg)<=", sizemsg)
 	} else if len(chatmsg) > sizemsg {
 		log.Panic("msg too long need : len(msg)<=", sizemsg)
@@ -289,7 +304,7 @@ func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMes
 
 	var msg []byte
 	if len(chatmsg) <= sizemsg {
-		if key != nil {
+		if cryptoKey != nil {
 			msgBytes := Encryption(chatmsg, cryptoKey)
 			msg = make([]byte, 7+len(msgBytes))
 			binary.BigEndian.PutUint32(msg[0:4], id)
@@ -319,32 +334,43 @@ func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMes
 	return nil
 }
 
-func GetChannel(id uint32, reply bool, join bool, channelName string, peer string, privateKey *ecdsa.PrivateKey) []byte {
-	msg := make([]byte, 4+1+2+len(channelName))
+func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *ecdsa.PrivateKey) []byte {
+	msg := make([]byte, 4+1+2+len(channel.Name))
 
-	binary.BigEndian.PutUint32(msg[0:4], id)
 	if reply {
 		if join {
-			msg[4] = uint8(ChannelJoin)
+			x := 0
+			tmp := ""
+			for _, item := range channel.Peers {
+				peerName := item
+				tmp += (peerName.String() + "\n")
+				x += len(peerName.String()) + 1
+			}
+
+			msg = make([]byte, 7+1+len(channel.Name)+x)
+			binary.BigEndian.PutUint32(msg[0:4], id)
+
+			msg[4] = uint8(ChannelMembers)
+			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)+1+x))
+			copy(msg[7:], channel.Name+"\n")
+			return SignMessage(msg, privateKey)
+
 		} else {
+			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = uint8(ChannelLeave)
-		}
-	} else {
-		if join {
-			msg[4] = uint8(ChannelCreation)
-		} else {
-			msg[4] = uint8(ChannelExpulsion)
-			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channelName)+len(peer)))
-			copy(msg[7:], channelName)
-			copy(msg[7+len(channelName):], peer)
+			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)))
+			copy(msg[7:], channel.Name)
 
 			return SignMessage(msg, privateKey)
 		}
-	}
-	binary.BigEndian.PutUint16(msg[5:7], uint16(len(channelName)))
-	copy(msg[7:], channelName)
+	} else {
+		binary.BigEndian.PutUint32(msg[0:4], id)
+		msg[4] = uint8(ChannelCreation)
+		binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)))
+		copy(msg[7:], channel.Name)
 
-	return SignMessage(msg, privateKey)
+		return SignMessage(msg, privateKey)
+	}
 }
 
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {

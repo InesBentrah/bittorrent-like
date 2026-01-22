@@ -37,11 +37,10 @@ const (
 	SecretReply          = 134
 	ChatRequest          = 7
 	ChannelCreation      = 8
-	ChannelExpulsion     = 9
-	ChannelMessage       = 10
-	ChannelFile          = 11
-	ChannelJoin          = 135
-	ChannelLeave         = 136
+	ChannelMessage       = 9
+	ChannelFile          = 10
+	ChannelMembers       = 11
+	ChannelLeave         = 12
 )
 
 type Node struct {
@@ -64,7 +63,7 @@ type Directory struct {
 type Channel struct {
 	Name    string
 	Creator []string
-	Peers   []*Peer
+	Peers   []net.Addr
 	Chat    []string
 }
 

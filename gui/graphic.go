@@ -132,17 +132,6 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// if !ValidationFile {
-	// 	fmt.Println("Creation de rooot vide ")
-	// 	utils.Root = src.CreateTree([]string{})
-	// 	src.InitArbreMap()
-
-	// 	fmt.Println("(choose) passage de validationfile a true")
-	// }
-
-	// fmt.Println("PRINT DE CHOOSE")
-	// src.PrintArbre(utils.Root)
-
 	ActualPeer = nil
 	ActualPeerName = ""
 
@@ -186,7 +175,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 
 		msgChannel := ""
 		if ActualChannel != nil {
-			tmp := src.PeerIsInChannel(ActualChannel.Name, utils.Username, src.GetPeerAdresses(utils.Username))
+			tmp := src.PeerIsInChannel(ActualChannel.Name, src.GetPeerAdresses(utils.Username))
 			if tmp != -1 {
 				msgChannel = fmt.Sprintf(`<div class="err"><p>You are not a member of this channel</p></div><br>`)
 			}
@@ -325,7 +314,6 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// revoir pour ces listes qui sont mélangé-mélangé
 	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
 
 	chat := ""
@@ -373,10 +361,12 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i < len(ActualChannel.Peers); i++ {
 		peersList += `<li class="peer">`
 
+		peer := utils.FindPeer(ActualChannel.Peers[i].String())
+
 		if isCreator {
-			peersList += fmt.Sprintf(`%s`, html.EscapeString(ActualChannel.Peers[i].Name))
+			peersList += fmt.Sprintf(`%s`, html.EscapeString(peer.Name))
 		} else {
-			name := html.EscapeString(ActualChannel.Peers[i].Name)
+			name := html.EscapeString(peer.Name)
 			peersList += fmt.Sprintf(`<label><input type="checkbox" name="peer-rm" value="%s">%s</label>`, name, name)
 		}
 		peersList += `</li>`
@@ -399,7 +389,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 			fmt.Println("peers[i] : ", peers[i])
 			peer := utils.FindPeerByName(peers[i])
 
-			if peer != nil && src.PeerIsInChannel(ActualChannel.Name, peer.Name, []string{peer.Adresse.String()}) == -1 && peer.OkChannel {
+			if peer != nil && src.PeerIsInChannel(ActualChannel.Name, []string{peer.Adresse.String()}) == -1 && peer.OkChannel {
 				addPeers += fmt.Sprintf(`<label><input type="checkbox" name="peer-add" value="%s">%s</label>`, html.EscapeString(peer.Name), html.EscapeString(peer.Name))
 			}
 		}
