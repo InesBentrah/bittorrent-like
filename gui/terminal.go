@@ -275,6 +275,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 		Type:    utils.TypeNode(typeNode),
 		Content: Value,
 	}
+	peer.Root = root
 
 	entries := make(map[string]([]byte))
 
