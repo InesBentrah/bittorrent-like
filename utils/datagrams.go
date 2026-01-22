@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"strings"
 )
 
 func GetHello(id uint32, reply bool, name string, privateKey *ecdsa.PrivateKey) []byte {
@@ -340,11 +341,9 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 	if reply {
 		if join {
 			x := 0
-			tmp := ""
+			tmp := []string{}
 			for _, item := range channel.Peers {
-				peerName := item
-				tmp += (peerName.String() + "\n")
-				x += len(peerName.String()) + 1
+				tmp = append(tmp, item.String())
 			}
 
 			msg = make([]byte, 7+1+len(channel.Name)+x)
@@ -352,7 +351,7 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 
 			msg[4] = uint8(ChannelMembers)
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)+1+x))
-			copy(msg[7:], channel.Name+"\n")
+			copy(msg[7:], channel.Name+"\n"+strings.Join(tmp, "\n"))
 			return SignMessage(msg, privateKey)
 
 		} else {

@@ -632,30 +632,6 @@ func SendMembersChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *e
 	//channel := FindChannelByName(channelName)
 	data := []byte{}
 
-	// for i := 0; i < len(channel.Peers); i += 1 {
-	// 	netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse.String())
-	// 	if err != nil {
-	// 		fmt.Println("Problème lors de la creation de la socket")
-	// 		return nil
-	// 	}
-	// 	data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
-	// }
-
-	// var creatorChannel *utils.Peer
-	// ok := false
-	// for _, addr := range channel.Creator {
-	// 	creatorChannel, ok = utils.GetPeer(addr)
-	// 	if ok {
-	// 		break
-	// 	}
-	// }
-	// netAddr, err := net.ResolveUDPAddr("udp", creatorChannel.Adresse.String())
-	// if err != nil {
-	// 	fmt.Println("Problème lors de la creation de la socket")
-	// 	return nil
-	// }
-	// data, _ = SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
-
 	for _, peerAddr := range channel.Peers {
 		netAddr, err := net.ResolveUDPAddr("udp", peerAddr.String())
 		if err != nil {
@@ -688,14 +664,6 @@ func SendExitChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *ecds
 	}
 
 	data := []byte{}
-	// for i := 0; i < len(channel.Peers); i += 1 {
-	// 	netAddr, err := net.ResolveUDPAddr("udp", channel.Peers[i].Adresse.String())
-	// 	if err != nil {
-	// 		fmt.Println("Problème lors de la creation de la socket")
-	// 		return nil
-	// 	}
-	// 	data, _ = SendRequest(conn, netAddr, channel.Peers[i].Key, okreply, getRequest)
-	// }
 
 	var creatorChannel *utils.Peer
 	ok := false
