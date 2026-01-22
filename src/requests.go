@@ -229,8 +229,8 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				log.Println("h(data)==hashReply")
 			}
 
-			typeData := bufferNotEncrypted[0]
-			value := bufferNotEncrypted[1:]
+			typeData := bufferNotEncrypted[4]
+			value := bufferNotEncrypted[40:]
 
 			// si dataRely est de type Directorory faut que len(Value) est un multiple de 64
 			switch typeData {
