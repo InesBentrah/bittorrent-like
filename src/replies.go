@@ -489,7 +489,10 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 		fmt.Println("*** SendSecretReply ***")
 	}
 
-	fmt.Println("(secretReply) data reçu (donc secret signé)  ", data)
+	if utils.DebugGlobal {
+		fmt.Println("(secretReply) data reçu (donc secret signé)  ", data)
+
+	}
 
 	len := binary.BigEndian.Uint16(data[5:7])
 	keyReconstructed, err := ecdh.P256().NewPublicKey(data[7 : 7+len])
@@ -497,8 +500,10 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 		fmt.Println("Error while trying to reconstruct key : ", err)
 		return -1
 	}
-	fmt.Println("Cle crypto reçu : ", keyReconstructed)
-	fmt.Println(" Ma cle crypto envoyé : ", utils.CryptoKeys.PublicKeyCrypto)
+	if utils.DebugGlobal {
+		fmt.Println("Cle crypto reçu : ", keyReconstructed)
+		fmt.Println(" Ma cle crypto envoyé : ", utils.CryptoKeys.PublicKeyCrypto)
+	}
 
 	peer, ok := utils.GetPeer(senderAddr.String())
 	if !ok {
@@ -507,7 +512,10 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	peer.CryptoKey = keyReconstructed
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)
-	fmt.Println("msg signé (secret) : ", secretReply)
+	if utils.DebugGlobal {
+		fmt.Println("msg signé (secret) : ", secretReply)
+
+	}
 
 	n, err := conn.WriteTo(secretReply, senderAddr)
 	if err != nil {

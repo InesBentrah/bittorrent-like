@@ -103,10 +103,8 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 		switch typemsg {
 		// if HelloReply
 		case utils.HelloReply:
-			if utils.DebugGlobal {
-				fmt.Println("==>> Reception d'un HelloReply")
+			fmt.Println("==>> Reception d'un HelloReply")
 
-			}
 			// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
 			if len(buffer) != (7+int(length)+64) || length <= 4 {
 				return nil, -1
@@ -121,10 +119,8 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			return buffer, len(buffer)
 
 		case utils.RootReply:
-			if utils.DebugGlobal {
-				fmt.Println("==>> Reception d'un RootReply ")
+			fmt.Println("==>> Reception d'un RootReply ")
 
-			}
 			// il faut qu'il nous retourne une string de 32 byte
 			if len(buffer) != (7+int(length)+64) || length != 32 {
 				log.Println("taille non comforme")
@@ -216,7 +212,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 					log.Println("hash(DATA) != hashReply")
 					return nil, -1
 				}
-				fmt.Println("hash decrypte : ", bufferNotEncrypted[7:7+32])
+				if utils.DebugGlobal {
+					fmt.Println("hash decrypte : ", bufferNotEncrypted[7:7+32])
+				}
 			} else {
 				if !bytes.Equal(hashdata[:], bufferNotEncrypted[7:7+32]) {
 					log.Println("hash(DATA) != hashReply")
@@ -281,8 +279,12 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				}
 				SendErrorReply(conn, destAddr, idReply, "bad Signature")
 			} else {
-				fmt.Println("clé crypto recu", buffer[7:7+length])
-				fmt.Println("Reconstruction de la cle public crypto reçu !!!!")
+
+				if utils.DebugGlobal {
+					fmt.Println("clé crypto recu", buffer[7:7+length])
+					fmt.Println("Reconstruction de la cle public crypto reçu !!!!")
+				}
+
 				keyReconstructed, err := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
 				if err != nil {
 					log.Println("SendRequest...SecretReply)", err)
@@ -526,12 +528,15 @@ func SendNatTraversalRequest(conn *net.UDPConn, peerAddr net.Addr, privateKey *e
 func SendSecretRequest(conn *net.UDPConn, senderAddr net.Addr) int {
 	log.Println("*** SendSecretRequest ***")
 
-	fmt.Println("Mon secret crypto envoyé: ", utils.CryptoKeys.PublicKeyCrypto)
+	if utils.DebugGlobal {
+		fmt.Println("Mon secret crypto envoyé: ", utils.CryptoKeys.PublicKeyCrypto)
+	}
 
 	getRequest := func() []byte {
 		id := utils.GenereNewID()
 		secret := utils.GetSecret(binary.BigEndian.Uint32(id), false, utils.CryptoKeys.PublicKeyCrypto)
-		fmt.Println("msg signé (secret) : ", secret)
+
+		//fmt.Println("msg signé (secret) : ", secret)
 
 		return secret
 	}
@@ -589,7 +594,6 @@ func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.
 	if utils.DebugGlobal {
 		fmt.Println("*** CreateChannelRequest ***")
 	}
-	fmt.Println("*** CreateChannelRequest ***")
 
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
@@ -645,7 +649,6 @@ func SendJoinChannel(conn *net.UDPConn, channelName string, peerAdded string, pr
 	if utils.DebugGlobal {
 		fmt.Println("*** JoinChannelRequest ***")
 	}
-	fmt.Println("*** JoinChannelRequest ***")
 
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
@@ -675,8 +678,6 @@ func SendExitChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.Pr
 		fmt.Println("*** ExitChannelRequest ***")
 	}
 
-	fmt.Println("*** ExitChannelRequest ***")
-
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
 		rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, false, channelName, utils.Username, privateKey)
@@ -705,7 +706,6 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, p
 	if utils.DebugGlobal {
 		fmt.Println("*** ExitChannelRequest ***")
 	}
-	fmt.Println("*** ExitChannelRequest ***")
 
 	id := utils.GenereNewID()
 	buf := make([]byte, len(message)+len(utils.Username)+3)
@@ -804,9 +804,10 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 
 		}
 
-		time.Sleep(3 * time.Minute)
+		time.Sleep(2 * time.Minute)
 
 	}
+	fmt.Println("en of keepAlive  with ", destAddr)
 
 }
 

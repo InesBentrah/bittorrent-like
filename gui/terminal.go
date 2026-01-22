@@ -62,7 +62,7 @@ func GuiTerminal() {
 						log.Println("handshake failed with server")
 					}
 				} else {
-					fmt.Println(" publishedfaileds")
+					log.Println(" publishedfaileds")
 				}
 			}
 
@@ -188,7 +188,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 		}
 
 	default:
-		fmt.Println("not dir nor BigDir")
+		log.Println("not dir nor BigDir")
 
 	}
 

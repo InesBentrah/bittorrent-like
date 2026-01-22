@@ -188,7 +188,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		if ActualChannel != nil {
 			tmp := src.PeerIsInChannel(ActualChannel.Name, utils.Username, src.GetPeerAdresses(utils.Username))
 			if tmp != -1 {
-				msgChannel = fmt.Sprintf(`<div class="err"><p>You are not a member of this channel</p></div><br>`)
+				msgChannel = `<div class="err"><p>You are not a member of this channel</p></div><br>`
 			}
 		}
 
