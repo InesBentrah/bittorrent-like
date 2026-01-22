@@ -265,6 +265,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 	tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), roohash, peer.Key)
 	if len(tmp) <= 0 {
 		fmt.Println("Echec de la recupération de la réponse....")
+		fmt.Println("e")
 		return -1
 	}
 
