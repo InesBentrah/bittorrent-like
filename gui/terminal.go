@@ -52,15 +52,8 @@ func GuiTerminal() {
 		go func() {
 			for {
 				log.Println("lancer le thread de republication")
-				time.Sleep(10 * time.Minute)
+				time.Sleep(5 * time.Minute)
 				if src.Subscribe(utils.Username, utils.PublicKey) {
-					log.Println("Published the key")
-					ok, _ := src.HandShake(utils.ServerName, conn)
-					if ok {
-						log.Println("hanshake succede with server")
-					} else {
-						log.Println("handshake failed with server")
-					}
 				} else {
 					log.Println(" publishedfaileds")
 				}
@@ -114,15 +107,10 @@ func GuiTerminal() {
 		peername := scan.Text()
 		fmt.Println("peername choose :", peername)
 
-		addr, ok := utils.GetPeerAddr(peername)
+		ok, addr := src.HandShake(peername, utils.ConnCommu)
 		if !ok {
-			ok, addr := src.HandShake(peername, utils.ConnCommu)
-			if !ok {
-				fmt.Println("cant reach choose another ")
-				continue
-			} else {
-				peer, _ = utils.GetPeer(addr)
-			}
+			fmt.Println("cant reach choose another ")
+			continue
 		} else {
 			peer, _ = utils.GetPeer(addr)
 		}
