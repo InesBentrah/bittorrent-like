@@ -282,7 +282,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				}
 				SendErrorReply(conn, destAddr, idReply, "bad Signature")
 			} else {
-
+				fmt.Println("clé crypto recu", buffer[7:7+length])
 				fmt.Println("Reconstruction de la cle public crypto reçu !!!!")
 				keyReconstructed, err := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
 				if err != nil {
@@ -937,6 +937,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	if peer != nil && utils.OkConfi && peer.OkCrypto && peer.CryptoKey == nil {
 		fmt.Println("ET OUIIIIIIII, ON ENVOIE !!!")
 		SendSecretRequest(conn, netPeerAddr)
+
 	}
 
 	return true, peerAddr

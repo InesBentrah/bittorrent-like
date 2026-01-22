@@ -191,7 +191,9 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 	intermediary, crypto, message, channel := utils.GetExtensionsAutorized(uint32(extensions))
 	fmt.Println("(SendHelloReply)intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
 
-	if string(sendername) != utils.ServerName {
+	_, ok := utils.GetPeer(senderAddr.String())
+
+	if string(sendername) != utils.ServerName && !ok {
 		newPeer :=
 			&utils.Peer{
 				Name:         string(sendername),
@@ -201,6 +203,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 				OkCrypto:     crypto,
 				OkMessage:    message,
 				OkChannel:    channel,
+				CryptoKey:    nil,
 				ExpireTime:   time.Now().Add(5 * time.Minute),
 				Slidingw: &utils.SlidingW{
 					FenetreSended: make(map[string]chan *utils.Reply),
@@ -208,7 +211,6 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 					BufferReceive: make(chan *utils.Datagramme, 5000),
 				},
 			}
-		_, ok := utils.GetPeer(newPeer.Adresse.String())
 		if !ok {
 			go ThreadWrite(conn, newPeer)
 		}
