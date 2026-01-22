@@ -519,7 +519,6 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	return n
 }
 
-// OULALALAAAAAAAAAA ???
 func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
 	fmt.Println("*** ChannelReply ***")
 
@@ -528,6 +527,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 	tmp := strings.Split(nameAndMembers, "\n")
 	nameChannel := tmp[0]
+
+	fmt.Println("nameChannel : ", nameChannel)
+
 	var channelMembers []net.Addr = nil
 	for _, item := range tmp[1:] {
 		addr, _ := net.ResolveUDPAddr("udp", item)
@@ -535,6 +537,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	}
 
 	peer := utils.FindPeer(destAddr.String())
+	fmt.Println("REQUETE CHANNEL RECU DE : ", peer.Name)
 
 	switch data[4] {
 	case utils.ChannelCreation: // XXX
@@ -552,7 +555,12 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	case utils.ChannelMembers: // XXX
 		fmt.Println("ChannelMembers : donc +size(channelMembers) peer dans le channel")
 		// Action de l'owner toujours
+		fmt.Println("Personnes qui doivent être ajouté dans le channel : ", channelMembers)
+
+		channel := FindChannelByName(nameChannel)
+		fmt.Println("Avant les ajout dans le channel : ", len(channel.Peers))
 		AddPeerFromChannel(nameChannel, channelMembers)
+		fmt.Println("Apres appel de add peer : ", len(channel.Peers))
 
 	case utils.ChannelLeave: /// XXX
 		fmt.Println("ChannelLeave: donc -1 peer dans le channel(TU ES LE PROPRIO)")
@@ -574,6 +582,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			msgRecv = string(utils.Decryption(data[7:7+length], peer.CryptoKey))
 		}
 
+		fmt.Println("peerName : ", peer.Name)
 		if !ContainsSlice([]string{peer.Name}, channel.Creator) {
 			if len(channel.Chat) <= 79 {
 				channel.Chat = append(channel.Chat, msgRecv)
