@@ -618,7 +618,7 @@ func SendMembersChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *e
 	if utils.DebugGlobal {
 		fmt.Println("*** JoinChannelRequest ***")
 	}
-	fmt.Println("*** JoinChannelRequest ***")
+	fmt.Println("*** SendMembersChannel ***")
 
 	id := utils.GenereNewID()
 	getRequest := func() []byte {

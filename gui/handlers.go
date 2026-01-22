@@ -414,7 +414,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseMultipartForm(50 << 20)
 
 	fmt.Println("Nbrs de peers concernés dans l'actions channel : ", len(selectedPeers))
-	fmt.Println("Peers concernés dans l'actions channel : ", selectedPeers)
+	fmt.Println("Peers concernés dans l'actions channel : ", selectedPeers[0].Name)
 
 	if r.FormValue("file") != "" {
 		tmpDir, _ := os.MkdirTemp("", "upload-*")
@@ -476,8 +476,11 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 		var selectedPeersAddr []net.Addr
 		for _, peer := range selectedPeers {
+			fmt.Println("peer name : ", peer.Name)
 			selectedPeersAddr = append(selectedPeersAddr, peer.Adresse)
 		}
+		fmt.Println("Nbr of peer added : ", len(selectedPeersAddr))
+
 		src.AddPeerFromChannel(ActualChannelName, selectedPeersAddr)
 		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
 	} else {

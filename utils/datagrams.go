@@ -344,6 +344,7 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 			tmp := []string{}
 			for _, item := range channel.Peers {
 				tmp = append(tmp, item.String())
+				x += len(item.String()) + 1
 			}
 
 			msg = make([]byte, 7+1+len(channel.Name)+x)
@@ -351,6 +352,8 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 
 			msg[4] = uint8(ChannelMembers)
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)+1+x))
+
+			fmt.Println("liste des peers a ajouter : ", strings.Join(tmp, "\n"))
 			copy(msg[7:], channel.Name+"\n"+strings.Join(tmp, "\n"))
 			return SignMessage(msg, privateKey)
 
