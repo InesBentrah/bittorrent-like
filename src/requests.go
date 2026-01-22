@@ -286,8 +286,13 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				fmt.Println("Reconstruction de la cle public crypto reçu !!!!")
 				keyReconstructed, _ := ecdh.P256().NewPublicKey(buffer[7 : 7+length])
 
-				peer, _ := utils.GetPeer(destAddr.String())
-				peer.CryptoKey = keyReconstructed
+				peer, ok = utils.GetPeer(destAddr.String())
+				if ok {
+					peer.CryptoKey = keyReconstructed
+				} else {
+					log.Println("key n'est pas ajouté le peer n'est pas ajouté")
+				}
+
 			}
 
 			return buffer, len(buffer)
@@ -846,7 +851,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			return false, ""
 		} else {
 
-			data := SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
+			data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
 			if data != nil {
 				fmt.Println("Succes de l'envoie du HelloRequest")
 				peerAddr = item
