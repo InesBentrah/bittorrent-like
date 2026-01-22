@@ -498,7 +498,10 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	fmt.Println("Cle crypto reçu : ", keyReconstructed)
 	fmt.Println(" Ma cle crypto envoyé : ", utils.CryptoKeys.PublicKeyCrypto)
 
-	peer, _ := utils.GetPeer(senderAddr.String())
+	peer, ok := utils.GetPeer(senderAddr.String())
+	if !ok {
+		log.Println("peer n'existe pas dans sendSecretReply")
+	}
 	peer.CryptoKey = keyReconstructed
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)

@@ -290,8 +290,13 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 					return nil, -1
 				}
 
-				peer, _ := utils.GetPeer(destAddr.String())
-				peer.CryptoKey = keyReconstructed
+				peer, ok = utils.GetPeer(destAddr.String())
+				if ok {
+					peer.CryptoKey = keyReconstructed
+				} else {
+					log.Println("key n'est pas ajouté le peer n'est pas ajouté")
+				}
+
 			}
 
 			return buffer, len(buffer)
