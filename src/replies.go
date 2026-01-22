@@ -53,10 +53,10 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 				copy(bufferNotEncrypted[7:], utils.Decryption(data[7:], peer.CryptoKey))
 				bufferNotEncrypted = bufferNotEncrypted[:7+length]
 
-				fmt.Println("body after decryption : ", bufferNotEncrypted[7:])
+				//fmt.Println("body after decryption : ", bufferNotEncrypted[7:])
 			} else {
 				bufferNotEncrypted = data
-				fmt.Println("body without decryption : ", bufferNotEncrypted[7:])
+				//fmt.Println("body without decryption : ", bufferNotEncrypted[7:])
 			}
 
 			return SendDatumReply(conn, senderAddr, id, bufferNotEncrypted, privateKey)
@@ -278,7 +278,6 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		fmt.Println("Hash demandé : ", data[7:39])
 
 	}
-	fmt.Println("Hash demandé : ", data[7:39])
 
 	//node, ty := SearchFromHash(utils.Root, data[7:39], peer)
 

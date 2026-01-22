@@ -8,6 +8,7 @@ import (
 	"os"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strings"
 	"sync"
 	"time"
 )
@@ -115,7 +116,26 @@ func GuiTerminal() {
 			peer, _ = utils.GetPeer(addr)
 		}
 
-		tmp1(conn, scan, peer)
+		for {
+			fmt.Println("Do you want to download all files ????? (y/n)")
+			scan.Scan()
+			rp := scan.Text()
+			if strings.ToLower(rp) == "y" {
+				tmp, _ := src.SendRootRequest(conn, peer.Adresse.String(), peer.Key)
+				if len(tmp) <= 0 {
+					fmt.Println("Echec de la recupération de la réponse....")
+					break
+				}
+				roohash := tmp[7 : 7+32]
+				src.DownloadAll(roohash, "Downloads/"+peer.Name, peer)
+				fmt.Println("end of telechargement")
+			} else if strings.ToLower(rp) == "n" {
+				tmp1(conn, scan, peer)
+			} else {
+				continue
+			}
+			break
+		}
 
 	}
 
