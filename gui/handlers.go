@@ -395,6 +395,9 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		selectedPeers = append(selectedPeers, peers...)
 	}
 
+	fmt.Println("Nbrs de peers concernés dans l'actions channel : ", len(selectedPeers))
+	fmt.Println("Peers concernés dans l'actions channel : ", selectedPeers)
+
 	if r.FormValue("file") != "" {
 		tmpDir, _ := os.MkdirTemp("", "upload-*")
 
@@ -433,17 +436,21 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 	} else if r.FormValue("quit") != "" {
+		fmt.Println("(actionchannel)Quitter le channel")
 		src.SendExitChannel(utils.ConnCommu, ActualChannelName, utils.PrivateKey)
 
 	} else if r.Form.Get("message") != "" {
+		fmt.Println("(actionchannel)Envoyer un message")
 		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, html.EscapeString(r.Form.Get("message")), utils.PrivateKey)
 
 	} else if r.FormValue("action-rm") != "" {
+		fmt.Println("(actionchannel)Expulser des peers")
 		for i := 0; i < len(selectedPeers); i++ {
 			src.SendExpulsionChannel(utils.ConnCommu, ActualChannelName, selectedPeers[i], utils.PrivateKey)
 		}
 
 	} else if r.FormValue("action-add") != "" {
+		fmt.Println("(actionchannel)Inviter des peers")
 		for i := 0; i < len(selectedPeers); i++ {
 			src.SendJoinChannel(utils.ConnCommu, ActualChannelName, selectedPeers[i], utils.PrivateKey)
 		}
@@ -477,7 +484,12 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 					Peers:   []*utils.Peer{},
 					Chat:    []string{},
 				}
+				fmt.Println("nombres de channels membres : ", len(utils.Channels))
+				fmt.Println("AJout du channel dans la liste des channels")
 				utils.Channels = append(utils.Channels, newChannel)
+
+				fmt.Println("Apres ajout du channels dans notre liste")
+				fmt.Println("nombres de channels membres : ", len(utils.Channels))
 				ActualChannel = newChannel
 				ActualChannelName = r.Form.Get("name")
 

@@ -101,6 +101,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			return SendChatMsgReply(conn, senderAddr, id, data)
 		}
 	case utils.ChannelCreation, utils.ChannelJoin, utils.ChannelLeave, utils.ChannelExpulsion, utils.ChannelMessage, utils.ChannelFile:
+		fmt.Println("Interaction channel (on recoit un type de requet channel) !!!")
 		if !utils.OkChannel {
 			return SendErrorReply(conn, senderAddr, id, "I never wanted to interact with the channel part !")
 		}
@@ -509,9 +510,7 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	return n
 }
 func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
-		fmt.Println("*** ChannelReply ***")
-	}
+	fmt.Println("*** ChannelReply ***")
 
 	nameChannel := string(data[7 : len(data)-64])
 	peer := utils.FindPeer(destAddr.String())
@@ -522,6 +521,8 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 	switch data[4] {
 	case utils.ChannelCreation:
+		fmt.Println("ChannelCreation : donc ajout dans notre liste")
+
 		newChannel := &utils.Channel{
 			Name:    nameChannel,
 			Creator: GetPeerAdresses(peer.Name),
@@ -532,10 +533,14 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		utils.Channels = append(utils.Channels, newChannel)
 
 	case utils.ChannelJoin:
+		fmt.Println("ChannelJoin : donc +1 peer dans le channel")
 		AddPeerFromChannel(string(data[7:len(data)-64]), peer, []string{peer.Adresse.String()})
 	case utils.ChannelLeave, utils.ChannelExpulsion:
+		fmt.Println("ChannelLeave ou expulsion: donc -1 peer dans le channel")
 		RemovePeerFromChannel(string(data[7:len(data)-64]), peer, []string{peer.Adresse.String()})
 	case utils.ChannelMessage, utils.ChannelFile:
+		fmt.Println("ChannelMessage ou ChannelFile : donc rien")
+
 		break
 	default:
 		fmt.Println("BIG ERREUR !!!")

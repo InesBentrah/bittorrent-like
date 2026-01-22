@@ -581,6 +581,7 @@ func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.
 	if utils.DebugGlobal {
 		fmt.Println("*** CreateChannelRequest ***")
 	}
+	fmt.Println("*** CreateChannelRequest ***")
 
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
@@ -607,6 +608,7 @@ func SendCreateChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.
 }
 
 func SendExpulsionChannel(conn *net.UDPConn, channelName string, peerExpulsed string, privateKey *ecdsa.PrivateKey) []byte {
+	fmt.Println("*** ExpulsionChannelRequest ***")
 
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
@@ -635,6 +637,7 @@ func SendJoinChannel(conn *net.UDPConn, channelName string, peerAdded string, pr
 	if utils.DebugGlobal {
 		fmt.Println("*** JoinChannelRequest ***")
 	}
+	fmt.Println("*** JoinChannelRequest ***")
 
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
@@ -664,6 +667,8 @@ func SendExitChannel(conn *net.UDPConn, channelName string, privateKey *ecdsa.Pr
 		fmt.Println("*** ExitChannelRequest ***")
 	}
 
+	fmt.Println("*** ExitChannelRequest ***")
+
 	id := utils.GenereNewID()
 	getRequest := func() []byte {
 		rq := utils.GetChannel(binary.BigEndian.Uint32(id), true, false, channelName, utils.Username, privateKey)
@@ -692,6 +697,7 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, p
 	if utils.DebugGlobal {
 		fmt.Println("*** ExitChannelRequest ***")
 	}
+	fmt.Println("*** ExitChannelRequest ***")
 
 	id := utils.GenereNewID()
 	buf := make([]byte, len(message)+len(utils.Username)+3)
