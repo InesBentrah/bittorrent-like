@@ -522,8 +522,8 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
 	fmt.Println("*** ChannelReply ***")
 
-	nameAndMembers := string(data[7 : len(data)-64])
 	length := binary.BigEndian.Uint16(data[5:7])
+	nameAndMembers := string(data[7 : 7+length])
 
 	tmp := strings.Split(nameAndMembers, "\n")
 	nameChannel := tmp[0]
@@ -532,10 +532,15 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 	var channelMembers []net.Addr = nil
 	for _, item := range tmp[1:] {
+		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
 		}
-		addr, _ := net.ResolveUDPAddr("udp", item)
+		fmt.Printf("RAW MEMBER STRING = [%q]\n", item)
+		addr, err := net.ResolveUDPAddr("udp", item)
+		if err != nil {
+			fmt.Println("Error while trying to resolve UDP address : ", err)
+		}
 		channelMembers = append(channelMembers, addr)
 	}
 
@@ -561,6 +566,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		fmt.Println("Personnes qui doivent être ajouté dans le channel : ", channelMembers)
 
 		channel := FindChannelByName(nameChannel)
+		if channel == nil {
+			fmt.Println("JE VAIS TOUT CASSER LA!")
+		}
 		fmt.Println("Avant les ajout dans le channel : ", len(channel.Peers))
 		AddPeerFromChannel(nameChannel, channelMembers)
 		fmt.Println("Apres appel de add peer : ", len(channel.Peers))

@@ -363,7 +363,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 
 		peer := utils.FindPeer(ActualChannel.Peers[i].String())
 
-		if isCreator {
+		if !isCreator {
 			peersList += fmt.Sprintf(`%s`, html.EscapeString(peer.Name))
 		} else {
 			name := html.EscapeString(peer.Name)
