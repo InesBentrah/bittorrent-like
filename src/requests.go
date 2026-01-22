@@ -58,6 +58,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			RTT:   utils.RTTi,
 		}
 
+		fmt.Println("request send ", request, "typemsg", request[4])
 		peer.Slidingw.BufferToSend <- Rq
 		//log.Println(peer.Name, peer.Slidingw)
 		var rp *utils.Reply
@@ -390,12 +391,27 @@ func SendHelloRequest(con *net.UDPConn, destname string, destAddr string, destPu
 	getRequest := func() []byte {
 		id := utils.GenereNewID()
 		helloRq := utils.GetHello(binary.BigEndian.Uint32(id), false, utils.Username, privateKey)
+		// fmt.Println("helloRq", helloRq)
+
+		// fmt.Println("id helloRQ : ", id)
+		// fmt.Println("type hello RQ: ", helloRq[4])
+		// fmt.Println("length hello RQ: ", binary.BigEndian.Uint16(helloRq[5:7]))
+		// fmt.Println("extension hello RQ: ", binary.BigEndian.Uint32(helloRq[7:11]))
+		// for i, b := range helloRq {
+		// 	fmt.Printf("Byte[%02d]: ", i)
+		// 	for bit := 7; bit >= 0; bit-- {
+		// 		fmt.Print((b >> bit) & 1)
+		// 	}
+		// 	fmt.Println()
+		// }
+		// fmt.Println("name hello RQ: ", string(helloRq[11:]))
 		return helloRq
 	}
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.HelloReply
 	}
+
 	data, _ := SendRequest(con, destAddrUDP, destPublicKey, okreply, getRequest)
 	return data
 
@@ -824,7 +840,8 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			return false, ""
 		} else {
 
-			if SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey) != nil {
+			data := SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
+			if data != nil {
 				fmt.Println("Succes de l'envoie du HelloRequest")
 				peerAddr = item
 				break
@@ -851,7 +868,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	if data != nil {
 		fmt.Println("Mise en place des options choisis")
 		extensions := binary.BigEndian.Uint32(data[7:11])
-		intermediary, crypto, message, channel = utils.GetExtensionsAutorized(extensions)
+		intermediary, crypto, message, channel = utils.GetExtensionsAutorized(uint32(extensions))
 		fmt.Println("(HandShake)intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
 	}
 
