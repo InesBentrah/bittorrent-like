@@ -14,6 +14,9 @@ import (
 )
 
 func GuiTerminal() {
+	if utils.DebugExecution || utils.DebugAll {
+		fmt.Println("*** GuiTerminal ***")
+	}
 	scan := bufio.NewScanner(os.Stdin)
 
 	utils.OkIntermediary = utils.AskConfirmation("Do you want to be an intermediary to HandShake of others peers?", scan)
@@ -23,14 +26,17 @@ func GuiTerminal() {
 
 	// boucle to enter a peername
 	for {
-		fmt.Print("Enter a peername to subscribe please :")
+		utils.PrintAttente("Enter a peername to subscribe please :")
 		scan.Scan()
 		utils.Username = scan.Text()
-		fmt.Println("You enter name \"" + utils.Username + "\"")
+
+		if utils.DebugAll {
+			fmt.Println("You enter name \"" + utils.Username + "\"")
+		}
 		if src.Subscribe(utils.Username, utils.PublicKey) {
 			break
 		} else {
-			fmt.Println("The name has already used , try an another")
+			utils.PrintError("The name has already used, try an another", false)
 		}
 	}
 
@@ -46,17 +52,21 @@ func GuiTerminal() {
 	//Hanshake avec le serveur
 	ok, peerAddr := src.HandShake(utils.ServerName, conn)
 	if !ok {
-		log.Fatal("Can't reach server")
+		utils.PrintError("Can't reach server", true)
 	} else {
-		fmt.Println("HANSHAKE SUCCEED")
+		if utils.DebugAll {
+			fmt.Println("HANSHAKE SUCCEED")
+		}
 		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 		go func() {
 			for {
-				log.Println("lancer le thread de republication")
+				if utils.DebugAll {
+					log.Println("lancer le thread de republication")
+				}
 				time.Sleep(5 * time.Minute)
 				if src.Subscribe(utils.Username, utils.PublicKey) {
 				} else {
-					log.Println(" publishedfaileds")
+					utils.PrintError("publishedfaileds", false)
 				}
 			}
 
@@ -86,7 +96,9 @@ func GuiTerminal() {
 
 	}()
 	time.Sleep(1 * time.Second)
-	fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
+	if utils.DebugAll {
+		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
+	}
 	var peer *utils.Peer
 
 	// start to connect
@@ -97,38 +109,38 @@ func GuiTerminal() {
 	}
 
 	for {
-		fmt.Println("my username is ,", utils.Username)
+		fmt.Println("-- My username is ", utils.Username, " --")
 		listPeer := src.GetPeersList()
 		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
-		fmt.Println("List of peers : ")
+		utils.PrintAttente("List of peers : ")
 		for i, item := range listPeer {
 			fmt.Println(i, ":", item)
 		}
+		utils.PrintAttente("peername choosed :")
 		scan.Scan()
 		peername := scan.Text()
-		fmt.Println("peername choose :", peername)
 
 		ok, addr := src.HandShake(peername, utils.ConnCommu)
 		if !ok {
-			fmt.Println("cant reach choose another ")
+			utils.PrintError("cant reach.. Choose another !!", false)
 			continue
 		} else {
 			peer, _ = utils.GetPeer(addr)
 		}
 
 		for {
-			fmt.Println("Do you want to download all files ????? (y/n)")
+			utils.PrintAttente("Do you want to download all files ????? (y/n)")
 			scan.Scan()
 			rp := scan.Text()
 			if strings.ToLower(rp) == "y" {
 				tmp, _ := src.SendRootRequest(conn, peer.Adresse.String(), peer.Key)
 				if len(tmp) <= 0 {
-					fmt.Println("Echec de la recupération de la réponse....")
+					utils.PrintError("Error while trying to retrieve the response....", false)
 					break
 				}
 				roohash := tmp[7 : 7+32]
 				src.DownloadAll(roohash, "Downloads/"+peer.Name, peer.Name, peer)
-				fmt.Println("end of telechargement")
+				utils.PrintSuccess("-> End of telechargement")
 			} else if strings.ToLower(rp) == "n" {
 				tmp1(conn, scan, peer)
 			} else {

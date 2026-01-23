@@ -220,11 +220,11 @@ func GetExtensionsAutorized(extensions uint32) (bool, bool, bool, bool) {
 	return bit0, bit1, bit2, bit3
 }
 
-func AskConfirmation(queston string, scan *bufio.Scanner) bool {
+func AskConfirmation(question string, scan *bufio.Scanner) bool {
 	reponse := ""
 
 	for {
-		fmt.Print(queston + " (y/n)")
+		PrintAttente(question + " (y/n) :")
 		scan.Scan()
 		reponse = scan.Text()
 
@@ -232,4 +232,20 @@ func AskConfirmation(queston string, scan *bufio.Scanner) bool {
 			return reponse == "y"
 		}
 	}
+}
+
+func PrintError(msg string, fatal bool) {
+	if fatal {
+		log.Fatal(baliseError + msg + CloseBalise)
+	} else {
+		fmt.Println(baliseError + msg + CloseBalise)
+	}
+}
+
+func PrintAttente(msg string) {
+	fmt.Println(balisePrintAttente + msg + CloseBalise + " ")
+}
+
+func PrintSuccess(msg string) {
+	fmt.Println(baliseSuccess + msg + CloseBalise)
 }

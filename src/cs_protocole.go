@@ -68,6 +68,7 @@ func Subscribe(name string, publicKey *ecdsa.PublicKey) bool {
 
 	resp, err := client.Do(request)
 	if err != nil || (resp.StatusCode != 200 && resp.StatusCode != 204) {
+		fmt.Println("code erreur reçu: ", resp.StatusCode)
 		fmt.Println("Error while trying to subscribe : ", err)
 		return false
 	}

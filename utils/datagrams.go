@@ -302,7 +302,7 @@ func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecd
 
 		msg[4] = uint8(ChannelMessage)
 
-		binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)))
+		binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgFinal)))
 		copy(msg[7:], msgBytes)
 	} else {
 		msg = make([]byte, 7+len(msgFinal))

@@ -293,9 +293,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		if len(DatumReply) > 40 {
 			if utils.DebugAll {
 				fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
-
 			}
-
 		}
 	}
 
@@ -322,9 +320,11 @@ func SendErrorReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, msg strin
 	} else {
 		log.Println(n, "octets send :Error Message")
 	}
+
 	if utils.DebugAll {
 		log.Println("HandleRequest :ErrorReply n send ", n)
 	}
+
 	return n
 }
 
@@ -389,7 +389,6 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
 
 		getRequest := func() []byte {
-
 			id := utils.GenereNewID()
 			natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To4() != nil), ipv4.String(), uint16(peerAddrUDP.Port))
 			return natTraversal
@@ -407,13 +406,13 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 
 		peerAddrIP := data[7 : 7+(length-2)]
 		ipv6 := net.IP(peerAddrIP)
+
 		peerAddrPort := data[7+(length-2) : 7+length]
 		peerAddrPortStr := fmt.Sprintf("%d", binary.BigEndian.Uint16(peerAddrPort))
 		peerAddr := fmt.Sprintf("[%s]:%s", ipv6.String(), peerAddrPortStr)
 		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
 
 		getRequest := func() []byte {
-
 			id := utils.GenereNewID()
 			natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To16() != nil), ipv6.String(), uint16(peerAddrUDP.Port))
 			return natTraversal
@@ -448,8 +447,8 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr
 
 	if len(data) != 7+int(length)+64 || (length != 6 && length != 18) {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
-
 	}
+
 	// ipv4
 	if length == 6 {
 
@@ -485,7 +484,6 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 
 	if utils.DebugAll {
 		fmt.Println("(secretReply) data reçu (donc secret signé)  ", data)
-
 	}
 
 	len := binary.BigEndian.Uint16(data[5:7])
@@ -525,7 +523,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	body := string(data[7 : 7+length])
 
 	peerSender := utils.FindPeer(destAddr.String())
-	fmt.Println("REQUETE CHANNEL RECU DE : ", peerSender.Name)
+	if utils.DebugAll {
+		fmt.Println("REQUETE CHANNEL RECU DE : ", peerSender.Name)
+	}
 
 	switch data[4] {
 	case utils.ChannelCreation: // XXX
@@ -587,24 +587,25 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		if utils.DebugAll {
 			fmt.Println("ChannelMessage")
 		}
+
+		msgRecv := body
+
+		if peerSender.CryptoKey != nil {
+			msgRecv = string(utils.Decryption([]byte(body), peerSender.CryptoKey))
+		}
+
 		tmp := strings.Split(body, "\n")
-		fmt.Println("body : ", body)
-		fmt.Println("body en string : ", string(body))
+
 		if len(tmp) < 2 {
 			fmt.Println("Echec lors de la recuperation du texte du message")
 			fmt.Println("Voici le body : ", body)
 			return -1
 		}
 		nameChannel := tmp[0]
-		msgRecv := tmp[1]
 
 		channel := FindChannelByName(nameChannel)
 
 		fmt.Println("channelName :", nameChannel)
-
-		if peerSender.CryptoKey != nil {
-			msgRecv = string(utils.Decryption(data[7:7+length], peerSender.CryptoKey))
-		}
 
 		fmt.Println("peerName : ", peerSender.Name)
 		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
@@ -629,6 +630,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		channel := FindChannelByName(nameChannel)
 		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
 			DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
+
 		} else {
 			path := DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
 			node := CreateTree([]string{path})
@@ -641,6 +643,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		fmt.Println("BIG ERREUR !!!")
 		return -1
 	}
+
 	SendPingReply(conn, destAddr, id)
 	return 0
 }

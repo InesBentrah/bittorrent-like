@@ -122,8 +122,6 @@ Liste des extensions disponibles :
   - Possibilité d'être inscrit dans un channel
 */
 
-// *** revoir si c'est la bonne manière de remplir le champs pour Hello
-const Nbr_extensions = (1 << 1) | (1 << 2)
 const ServeurAddress = "https://jch.irif.fr:8443"
 const ServerName = "jch.irif.fr"
 
@@ -165,6 +163,13 @@ var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
 var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)
 
 var ConnCommu *net.UDPConn = nil
+
+const CloseBalise string = "\033[0m"             // Balise fin des couleurs
+const balisePrintAttente string = "\033[1;4;37m" // Blanc souligné
+const baliseError string = "\033[1;31m"          // Texte rouge en gras
+const baliseSuccess string = "\033[1;32m"        // Texte vert en gras
+const BaliseMyName string = "\033[1;32m"         // Vert en gras
+const BalisePeerName string = "\033[1;35m"       // Magenta en gras
 
 var MSS uint32 = 1      //
 var Seuil uint32 = 1000 //

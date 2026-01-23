@@ -553,12 +553,14 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 		buf := make([]byte, len(message)+len(utils.Username)+3)
 		copy(buf, append([]byte(utils.Username+" : "), message...))
 
-		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, privateKey)
+		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(buf), peer.CryptoKey, privateKey)
 		return rq
 	}
+
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
+
 	data, _ := SendRequest(conn, destAddrUDP, nil, okreply, getRequest)
 
 	if len(peer.Chat) <= 59 {
@@ -588,13 +590,15 @@ func SendCreateChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *ec
 	data := []byte{}
 
 	for _, peer := range utils.GetPeers() {
-		netAddr, err := net.ResolveUDPAddr("udp", peer.Adresse.String())
-		if err != nil {
-			fmt.Println("Problème lors de la creation de la socket")
-			return nil
-		}
+		if peer.OkChannel {
+			netAddr, err := net.ResolveUDPAddr("udp", peer.Adresse.String())
+			if err != nil {
+				fmt.Println("Problème lors de la creation de la socket")
+				return nil
+			}
 
-		data, _ = SendRequest(conn, netAddr, peer.Key, okreply, getRequest)
+			data, _ = SendRequest(conn, netAddr, peer.Key, okreply, getRequest)
+		}
 	}
 
 	return data
@@ -705,7 +709,7 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 		}
 
 		getRequest := func() []byte {
-			rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), []byte(message), channelName, creatorChannel.CryptoKey, privateKey)
+			rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), []byte(buf), channelName, creatorChannel.CryptoKey, privateKey)
 			return rq
 		}
 
