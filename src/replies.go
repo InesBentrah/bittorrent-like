@@ -588,12 +588,6 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMessage")
 		}
 
-		msgRecv := body
-
-		if peerSender.CryptoKey != nil {
-			msgRecv = string(utils.Decryption([]byte(body), peerSender.CryptoKey))
-		}
-
 		tmp := strings.Split(body, "\n")
 
 		if len(tmp) < 2 {
@@ -602,10 +596,14 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			return -1
 		}
 		nameChannel := tmp[0]
+		msgRecv := tmp[1]
 
 		channel := FindChannelByName(nameChannel)
-
 		fmt.Println("channelName :", nameChannel)
+
+		if peerSender.CryptoKey != nil {
+			msgRecv = string(utils.Decryption([]byte(msgRecv), peerSender.CryptoKey))
+		}
 
 		fmt.Println("peerName : ", peerSender.Name)
 		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
