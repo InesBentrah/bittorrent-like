@@ -462,7 +462,9 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	} else if r.Form.Get("message") != "" {
 		fmt.Println("(actionchannel)Envoyer un message")
-		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, append([]byte(utils.Username+" : "), []byte(html.EscapeString(r.Form.Get("message")))...), isCreator, utils.PrivateKey)
+		msg := append([]byte(utils.Username+" : "), []byte(html.EscapeString(r.Form.Get("message")))...)
+		fmt.Println("msg : ", msg)
+		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, msg, isCreator, utils.PrivateKey)
 
 	} else if r.FormValue("action-rm") != "" {
 		fmt.Println("(actionchannel)Expulser des peers")

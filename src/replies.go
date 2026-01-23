@@ -1,6 +1,7 @@
 package src
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"encoding/binary"
@@ -588,15 +589,15 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMessage")
 		}
 
-		tmp := strings.Split(body, "\n")
+		tmp := bytes.IndexByte([]byte(body), '\n')
 
-		if len(tmp) < 2 {
+		if tmp == -1 {
 			fmt.Println("Echec lors de la recuperation du texte du message")
 			fmt.Println("Voici le body : ", body)
 			return -1
 		}
-		nameChannel := tmp[0]
-		msgRecv := tmp[1]
+		nameChannel := body
+		msgRecv := body[tmp+1:]
 
 		channel := FindChannelByName(nameChannel)
 		fmt.Println("channelName :", channel.Name)
