@@ -13,7 +13,7 @@ import (
 )
 
 func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** HandleRequest ***")
 		fmt.Println("Reception d'un message de :", senderAddr.String())
 	}
@@ -30,19 +30,16 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 	case utils.PingRequest:
 		return SendPingReply(conn, senderAddr, id)
 
-		//HelloRquest
 	case utils.HelloRequest:
-
 		return SendHelloReply(conn, senderAddr, data, privateKey)
 
-	//RootRequest
 	case utils.RootRequest:
 		if !okConnect {
 			return SendErrorReply(conn, senderAddr, id, "send helloReuqest first")
 		} else {
 			return SendRootReply(conn, senderAddr, id, privateKey)
 		}
-	// DatumRequest
+
 	case utils.DataRequest:
 		if !okConnect {
 			return SendErrorReply(conn, senderAddr, id, "send helloReuqest first")
@@ -54,14 +51,12 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 				copy(bufferNotEncrypted[7:], utils.Decryption(data[7:], peer.CryptoKey))
 				bufferNotEncrypted = bufferNotEncrypted[:7+length]
 
-				//fmt.Println("body after decryption : ", bufferNotEncrypted[7:])
 			} else {
 				bufferNotEncrypted = data
-				//fmt.Println("body without decryption : ", bufferNotEncrypted[7:])
 			}
-
 			return SendDatumReply(conn, senderAddr, id, bufferNotEncrypted, privateKey)
 		}
+
 	case utils.NatTraversalRequest:
 		if !utils.OkIntermediary {
 			return SendErrorReply(conn, senderAddr, id, "I never wanted to the intermediary in any NAT traversal !")
@@ -73,6 +68,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			SendNatTraversalIntermediary(conn, senderAddr, data, privateKey)
 			return 4
 		}
+
 	case utils.NatTraversalRequest2:
 		if !okConnect {
 			return SendErrorReply(conn, senderAddr, id, "send helloReuqest first")
@@ -81,6 +77,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			SendNatTraversalReply(conn, id, data, senderAddr)
 			return 5
 		}
+
 	case utils.SecretRequest:
 		if !utils.OkConfi {
 			return SendErrorReply(conn, senderAddr, id, "I never wanted to protect any of my exchange !")
@@ -91,6 +88,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		} else {
 			return SendSecretReply(conn, senderAddr, data, id, privateKey)
 		}
+
 	case utils.ChatRequest:
 		if !utils.OkMessage {
 			return SendErrorReply(conn, senderAddr, id, "I never wanted to receive any message chat !")
@@ -101,8 +99,8 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		} else {
 			return SendChatMsgReply(conn, senderAddr, id, data)
 		}
+
 	case utils.ChannelCreation, utils.ChannelMembers, utils.ChannelLeave, utils.ChannelMessage, utils.ChannelFile:
-		fmt.Println("Interaction channel (on recoit un type de requet channel) !!!")
 		if !utils.OkChannel {
 			return SendErrorReply(conn, senderAddr, id, "I never wanted to interact with the channel part !")
 		}
@@ -113,6 +111,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		} else {
 			return SendChannelReply(conn, id, data, senderAddr, privateKey)
 		}
+
 	default:
 		SendErrorReply(conn, senderAddr, id, "Message type unknown")
 		return int(typemsg)
@@ -120,7 +119,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 }
 
 func SendPingReply(conn *net.UDPConn, senderAddr net.Addr, id uint32) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		log.Println("*** SendPingReply ***")
 	}
 	pingreply := utils.GetPing(id, true)
@@ -129,20 +128,20 @@ func SendPingReply(conn *net.UDPConn, senderAddr net.Addr, id uint32) int {
 		log.Println(err)
 		return -1
 	}
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println(" WriteTo len ", n)
 	}
 	return 0
 }
 
 func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendHelloReply ***")
 	}
 	id := binary.BigEndian.Uint32(data[0:4])
 	length := binary.BigEndian.Uint16(data[5:7])
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println("HandleRequest : helloRequest len(msg) = ", len(data))
 	}
 
@@ -164,8 +163,6 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 
 	peerPublicKey := utils.ParsePublicKey(key)
 
-	// GetPublicKey of sender
-	// verify signature
 	if !utils.VerifySignature(data[7+length:], peerPublicKey, data[:7+length]) {
 		log.Println("(HandleRequest) HelloRequest : Signature not match")
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "signature not match")
@@ -184,10 +181,8 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 
 	}
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println("HandleRequest HELLOREPLY len(msg) send", n)
-
-		//fmt.Println("(SendHelloReply)intermediary", intermediary, "crypto", crypto, "message", message, "channel", channel)
 	}
 	extensions := binary.BigEndian.Uint32(data[7:11])
 	intermediary, crypto, message, channel := utils.GetExtensionsAutorized(uint32(extensions))
@@ -224,7 +219,7 @@ func SendHelloReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, private
 }
 
 func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendRootReply ***")
 	}
 
@@ -235,12 +230,12 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 	}
 
 	hash := utils.GetHashOfNode(*utils.Root)
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("hash to reply", hash)
 	}
 	rootReply := utils.GetRoot(id, true, hash)
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("Hash envoyé : ", utils.GetHashOfNode(*utils.Root))
 	}
 	n, err := conn.WriteTo(utils.SignMessage(rootReply, privateKey), senderAddr)
@@ -249,7 +244,7 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 		fmt.Println("Erreur lors de l'envoie du write :", err)
 		return -1
 	}
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println("HandleRequest ROOTREPLY len(msg) send ", n)
 	}
 
@@ -257,10 +252,9 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 }
 
 func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendDatumReply ***")
 	}
-	//var reponse string
 
 	var DatumReply []byte
 	peer := utils.FindPeer(senderAddr.String())
@@ -276,23 +270,19 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		return -1
 	}
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("Hash demandé : ", data[7:39])
-
 	}
 
-	//node, ty := SearchFromHash(utils.Root, data[7:39], peer)
-
 	content := SearchHashFromMap(data[7:39])
-	//log.Println("return node type", node.Type)
 
 	if content == nil {
-		DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, content, nil, false, peer.CryptoKey), privateKey)
+		DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, content, nil, peer.CryptoKey), privateKey)
 		fmt.Println("Hash unknown !!!")
 	} else {
-		DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, false, peer.CryptoKey)
+		DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, peer.CryptoKey)
 
-		if utils.DebugGlobal {
+		if utils.DebugAll {
 			fmt.Println("Data id : ", binary.BigEndian.Uint32(DatumReply[0:4]))
 			fmt.Println("code : ", DatumReply[4])
 			fmt.Println("len : ", binary.BigEndian.Uint16(DatumReply[5:7]))
@@ -301,7 +291,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		}
 
 		if len(DatumReply) > 40 {
-			if utils.DebugGlobal {
+			if utils.DebugAll {
 				fmt.Println("value: ", DatumReply[40:binary.BigEndian.Uint16(DatumReply[5:7])])
 
 			}
@@ -310,7 +300,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 	}
 
 	n, err := conn.WriteTo(DatumReply, senderAddr)
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println("HandleRequest DATUMREPLY len(msg) send", n)
 	}
 	if err != nil {
@@ -321,7 +311,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 }
 
 func SendErrorReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, msg string) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendErrorReply ***")
 	}
 	ErrorReply := utils.GetError(id, msg)
@@ -332,14 +322,14 @@ func SendErrorReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, msg strin
 	} else {
 		log.Println(n, "octets send :Error Message")
 	}
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println("HandleRequest :ErrorReply n send ", n)
 	}
 	return n
 }
 
 func SendChatMsgReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendChatMsgReply ***")
 	}
 	peer, _ := utils.GetPeer(senderAddr.String())
@@ -357,7 +347,7 @@ func SendChatMsgReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []
 		msgRecv = string(utils.Decryption(data[7:7+length], peerCryptoKey))
 	}
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		log.Println("Chat msg recv -> ", msgRecv)
 	}
 
@@ -373,7 +363,7 @@ func SendChatMsgReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []
 }
 
 func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) []byte {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendNatTraversal ***")
 	}
 
@@ -444,11 +434,14 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 }
 
 func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr net.Addr) {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendNatTraversalReply ***")
-		fmt.Println("id : ", binary.BigEndian.Uint32(data[0:4]))
-		fmt.Println("type : ", data[4])
-		fmt.Println("len : ", binary.BigEndian.Uint16(data[5:7]))
+
+		if utils.DebugAll {
+			fmt.Println("id : ", binary.BigEndian.Uint32(data[0:4]))
+			fmt.Println("type : ", data[4])
+			fmt.Println("len : ", binary.BigEndian.Uint16(data[5:7]))
+		}
 	}
 
 	length := binary.BigEndian.Uint16(data[5:7])
@@ -486,11 +479,11 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr
 }
 
 func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uint32, privateKey *ecdsa.PrivateKey) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendSecretReply ***")
 	}
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("(secretReply) data reçu (donc secret signé)  ", data)
 
 	}
@@ -501,9 +494,9 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 		fmt.Println("Error while trying to reconstruct key : ", err)
 		return -1
 	}
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("Cle crypto reçu : ", keyReconstructed)
-		fmt.Println(" Ma cle crypto envoyé : ", utils.CryptoKeys.PublicKeyCrypto)
+		fmt.Println("Ma cle crypto envoyé : ", utils.CryptoKeys.PublicKeyCrypto)
 	}
 
 	peer, ok := utils.GetPeer(senderAddr.String())
@@ -513,10 +506,6 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	peer.CryptoKey = keyReconstructed
 
 	secretReply := utils.GetSecret(id, true, utils.CryptoKeys.PublicKeyCrypto)
-	if utils.DebugGlobal {
-		fmt.Println("msg signé (secret) : ", secretReply)
-
-	}
 
 	n, err := conn.WriteTo(secretReply, senderAddr)
 	if err != nil {
@@ -528,7 +517,9 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 }
 
 func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
-	fmt.Println("*** ChannelReply ***")
+	if utils.DebugAll || utils.DebugExecution {
+		fmt.Println("*** ChannelReply ***")
+	}
 
 	length := binary.BigEndian.Uint16(data[5:7])
 	body := string(data[7 : 7+length])
@@ -538,8 +529,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 	switch data[4] {
 	case utils.ChannelCreation: // XXX
-		fmt.Println("ChannelCreation : donc ajout dans notre liste")
-
+		if utils.DebugAll {
+			fmt.Println("ChannelCreation : donc ajout dans notre liste")
+		}
 		nameChannel := body[:length]
 
 		newChannel := &utils.Channel{
@@ -552,7 +544,10 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		utils.Channels = append(utils.Channels, newChannel)
 
 	case utils.ChannelMembers: // XXX
-		fmt.Println("ChannelMembers : donc +size(channelMembers) peer dans le channel")
+		if utils.DebugAll {
+			fmt.Println("ChannelMembers : donc +size(channelMembers) peer dans le channel")
+		}
+
 		// Action de l'owner toujours
 		tmp := strings.Split(body, "\n")
 		nameChannel := tmp[0]
@@ -571,10 +566,12 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			channelMembers = append(channelMembers, addr)
 		}
 
-		AddPeerFromChannel(nameChannel, channelMembers)
+		AddPeerIntoChannel(nameChannel, channelMembers)
 
 	case utils.ChannelLeave: /// XXX
-		fmt.Println("ChannelLeave: donc -1 peer dans le channel(TU ES LE PROPRIO)")
+		if utils.DebugAll {
+			fmt.Println("ChannelLeave: donc -1 peer dans le channel(TU ES LE PROPRIO)")
+		}
 		// Donc reception par le proprio qui doit refaire un channelMembers
 		// donc on le supprime de notre liste et on renvoie la liste des membres sans cette personne
 		nameChannel := body[:length]
@@ -587,7 +584,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		SendMessageChannel(conn, nameChannel, msgLeave, true, privateKey)
 
 	case utils.ChannelMessage: //XXX
-		fmt.Println("ChannelMessage")
+		if utils.DebugAll {
+			fmt.Println("ChannelMessage")
+		}
 		tmp := strings.Split(body, "\n")
 
 		nameChannel := tmp[0]
@@ -613,7 +612,9 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		}
 
 	case utils.ChannelFile:
-		fmt.Println("ChannelFile")
+		if utils.DebugAll {
+			fmt.Println("ChannelFile")
+		}
 		tmp := strings.Split(body, "\n")
 
 		nameChannel := tmp[0]

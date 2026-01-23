@@ -2,6 +2,12 @@
 
 all :
 	go run .
+
+terminal : 
+	go run . -terminal
+
+graphique :
+	go run . -graphique
 	
 test : 
 	go test ./test -v

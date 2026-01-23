@@ -153,11 +153,13 @@ var FenetreSendedGlobal map[string]chan *Datagramme = make(map[string]chan *Data
 
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
-const TestTree = false
-const ThreadDebug = false
-const DebugGlobal = false
-
-var InteractionTerminal = false
+const DebugTree = false
+const DebugExecution = false
+const DebugPeers = false
+const DebugChannels = false
+const DebugAll = false
+const DebugData = false
+const DebugThread = false
 
 var PrivateKey *ecdsa.PrivateKey = GeneratePrivateKey()
 var PublicKey *ecdsa.PublicKey = GetPublicKey(PrivateKey)

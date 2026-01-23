@@ -23,7 +23,7 @@ func PeerIsInChannel(channelName string, addrs []string) int {
 	return -1
 }
 
-func AddPeerFromChannel(channelName string, members []net.Addr) {
+func AddPeerIntoChannel(channelName string, members []net.Addr) {
 	channel := FindChannelByName(channelName)
 	if channel != nil {
 		for _, peerAddr := range members {

@@ -10,7 +10,6 @@ import (
 	"log"
 	"os"
 	"sync"
-
 	"time"
 )
 
@@ -108,7 +107,7 @@ func CleanPeerConnected() {
 	listToclean := []*Peer{}
 	for _, item := range PeersConnected {
 		if item.ExpireTime.Before(time.Now()) {
-			if DebugGlobal {
+			if DebugPeers {
 				fmt.Println("dans le clean connected", item.Name, ":", item.ExpireTime)
 			}
 

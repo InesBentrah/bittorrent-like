@@ -54,7 +54,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("OkMessage : ", utils.OkMessage)
 	fmt.Println("OkChannel : ", utils.OkChannel)
 
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("name donné ", name)
 	}
 
@@ -67,7 +67,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Fatal("After ListenUDP", err)
 		}
-		if utils.DebugGlobal {
+		if utils.DebugAll {
 			fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
 
 		}
@@ -484,7 +484,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Println("Nbr of peer added : ", len(selectedPeersAddr))
 
-		src.AddPeerFromChannel(ActualChannelName, selectedPeersAddr)
+		src.AddPeerIntoChannel(ActualChannelName, selectedPeersAddr)
 		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
 	} else {
 		fmt.Println("rien ud tout mdrrr")

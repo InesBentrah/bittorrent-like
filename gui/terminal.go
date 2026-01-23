@@ -74,7 +74,7 @@ func GuiTerminal() {
 			utils.MuPeerC.Lock()
 			for _, peer := range utils.PeersConnected {
 				if peer.ExpireTime.Before(minTime) {
-					if utils.DebugGlobal {
+					if utils.DebugAll {
 						fmt.Println("dans le clean connected", peer.Name, ":", peer.ExpireTime)
 					}
 					minTime = peer.ExpireTime
@@ -127,7 +127,7 @@ func GuiTerminal() {
 					break
 				}
 				roohash := tmp[7 : 7+32]
-				src.DownloadAll(roohash, "Downloads/"+peer.Name, peer)
+				src.DownloadAll(roohash, "Downloads/"+peer.Name, peer.Name, peer)
 				fmt.Println("end of telechargement")
 			} else if strings.ToLower(rp) == "n" {
 				tmp1(conn, scan, peer)
@@ -154,14 +154,14 @@ func GetEntries2(entries map[string]([]byte), node *utils.Node) {
 }
 
 func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer, root *utils.Node) {
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("datagram", len(dataReply))
 		fmt.Println("value", len(dataReply[40:]))
 	}
 
 	switch dataReply[39] {
 	case utils.DIRECTORY:
-		if utils.DebugGlobal {
+		if utils.DebugAll {
 			fmt.Println("AJOUTER DANS LE MAP")
 		}
 		src.GetNameEntry(dataReply[40:], entries)
@@ -172,11 +172,11 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 		j := 0
 
 		for i := 40; i < len(dataReply); i += 32 {
-			if utils.DebugGlobal {
+			if utils.DebugAll {
 				fmt.Println("start ", i, "end", i+32)
 			}
 			rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), dataReply[i:i+32], peer.Key)
-			if utils.DebugGlobal {
+			if utils.DebugAll {
 				fmt.Println("apres SendDatum")
 			}
 			if ok == -1 {
@@ -226,7 +226,7 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 		//log.Println("dans ", reply[i:i+32])
 		go func(j int, hash []byte) {
 			defer wg.Done()
-			if utils.DebugGlobal {
+			if utils.DebugAll {
 				log.Println("dans thread", hash)
 			}
 			rp, _ := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
@@ -247,7 +247,7 @@ func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 }
 
 func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
-	if utils.DebugGlobal {
+	if utils.DebugAll {
 		fmt.Println("==>> Recherche de la clé public du serveur")
 		// Demande du root du serveur
 		fmt.Println("==>> Demande du root ")
@@ -293,7 +293,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 		scan.Scan()
 		entryname = scan.Text()
 		hash, ok := entries[entryname]
-		if utils.DebugGlobal {
+		if utils.DebugAll {
 			fmt.Println("file enter :", entryname)
 		}
 		if entryname == "q" {
