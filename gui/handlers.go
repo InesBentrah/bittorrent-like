@@ -67,7 +67,10 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Fatal("After ListenUDP", err)
 		}
-		fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+		if utils.DebugGlobal {
+			fmt.Println("localAddr", conn.LocalAddr(), "NAT addr", conn.RemoteAddr())
+
+		}
 
 		go src.ThreadListener(conn)
 
@@ -75,7 +78,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 
 		//Hanshake avec le serveur
 
-		fmt.Println("Premier appel de handshake...")
+		//fmt.Println("Premier appel de handshake...")
 		ok, peerAddr := src.HandShake(utils.ServerName, conn)
 		if !ok {
 			log.Fatal("Can't reach server")

@@ -1,16 +1,31 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"log"
+	"os"
 	"protocoles-internet/gui"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strings"
 	"sync"
 	"time"
 )
 
 func main() {
+	fmt.Println("enter (T) for terminal else is graphic")
+	scan := bufio.NewScanner(os.Stdin)
+	scan.Scan()
+	rp := scan.Text()
+	rp = strings.ToLower(rp)
+	if strings.Compare(rp, "t") == 0 {
+		utils.InteractionTerminal = true
+	} else {
+		utils.InteractionTerminal = false
+
+	}
+
 	if !utils.InteractionTerminal {
 		gui.GuiGraphic()
 

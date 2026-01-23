@@ -8,6 +8,7 @@ import (
 	"os"
 	"protocoles-internet/src"
 	"protocoles-internet/utils"
+	"strings"
 	"sync"
 	"time"
 )
@@ -52,17 +53,10 @@ func GuiTerminal() {
 		go func() {
 			for {
 				log.Println("lancer le thread de republication")
-				time.Sleep(10 * time.Minute)
+				time.Sleep(5 * time.Minute)
 				if src.Subscribe(utils.Username, utils.PublicKey) {
-					log.Println("Published the key")
-					ok, _ := src.HandShake(utils.ServerName, conn)
-					if ok {
-						log.Println("hanshake succede with server")
-					} else {
-						log.Println("handshake failed with server")
-					}
 				} else {
-					fmt.Println(" publishedfaileds")
+					log.Println(" publishedfaileds")
 				}
 			}
 
@@ -114,20 +108,34 @@ func GuiTerminal() {
 		peername := scan.Text()
 		fmt.Println("peername choose :", peername)
 
-		addr, ok := utils.GetPeerAddr(peername)
+		ok, addr := src.HandShake(peername, utils.ConnCommu)
 		if !ok {
-			ok, addr := src.HandShake(peername, utils.ConnCommu)
-			if !ok {
-				fmt.Println("cant reach choose another ")
-				continue
-			} else {
-				peer, _ = utils.GetPeer(addr)
-			}
+			fmt.Println("cant reach choose another ")
+			continue
 		} else {
 			peer, _ = utils.GetPeer(addr)
 		}
 
-		tmp1(conn, scan, peer)
+		for {
+			fmt.Println("Do you want to download all files ????? (y/n)")
+			scan.Scan()
+			rp := scan.Text()
+			if strings.ToLower(rp) == "y" {
+				tmp, _ := src.SendRootRequest(conn, peer.Adresse.String(), peer.Key)
+				if len(tmp) <= 0 {
+					fmt.Println("Echec de la recupération de la réponse....")
+					break
+				}
+				roohash := tmp[7 : 7+32]
+				src.DownloadAll(roohash, "Downloads/"+peer.Name, peer)
+				fmt.Println("end of telechargement")
+			} else if strings.ToLower(rp) == "n" {
+				tmp1(conn, scan, peer)
+			} else {
+				continue
+			}
+			break
+		}
 
 	}
 
@@ -188,7 +196,7 @@ func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer,
 		}
 
 	default:
-		fmt.Println("not dir nor BigDir")
+		log.Println("not dir nor BigDir")
 
 	}
 
@@ -267,6 +275,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 		Type:    utils.TypeNode(typeNode),
 		Content: Value,
 	}
+	peer.Root = root
 
 	entries := make(map[string]([]byte))
 
