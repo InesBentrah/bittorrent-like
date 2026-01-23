@@ -520,7 +520,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	}
 
 	length := binary.BigEndian.Uint16(data[5:7])
-	body := string(data[7 : 7+length])
+	body := string(data[7 : len(data)-64])
 
 	peerSender := utils.FindPeer(destAddr.String())
 	if utils.DebugAll {
@@ -599,14 +599,13 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		msgRecv := tmp[1]
 
 		channel := FindChannelByName(nameChannel)
-		fmt.Println("channelName :", nameChannel)
+		fmt.Println("channelName :", channel.Name)
 
 		if peerSender.CryptoKey != nil {
 			msgRecv = string(utils.Decryption([]byte(msgRecv), peerSender.CryptoKey))
 		}
 
-		fmt.Println("peerName : ", peerSender.Name)
-		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
+		if ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
 			if len(channel.Chat) <= 79 {
 				channel.Chat = append(channel.Chat, msgRecv)
 			} else {

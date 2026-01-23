@@ -676,12 +676,14 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 	id := utils.GenereNewID()
 	buf := make([]byte, len(message)+len(utils.Username)+3)
 	copy(buf, append([]byte(utils.Username+" : "), message...))
+
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
 	}
 
 	channel := FindChannelByName(channelName)
 	data := []byte{}
+
 	if isCreator {
 		for i := 0; i < len(channel.Peers); i += 1 {
 			peer, _ := utils.GetPeer(channel.Peers[i].String())
