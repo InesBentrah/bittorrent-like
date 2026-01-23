@@ -668,14 +668,12 @@ func SendExitChannel(conn *net.UDPConn, channel *utils.Channel, privateKey *ecds
 	return data
 }
 
-func SendMessageChannel(conn *net.UDPConn, channelName string, message string, isCreator bool, privateKey *ecdsa.PrivateKey) []byte {
+func SendMessageChannel(conn *net.UDPConn, channelName string, message []byte, isCreator bool, privateKey *ecdsa.PrivateKey) []byte {
 	if utils.DebugExecution || utils.DebugAll {
 		fmt.Println("*** MessageChannelRequest ***")
 	}
 
 	id := utils.GenereNewID()
-	buf := make([]byte, len(message)+len(utils.Username)+3)
-	copy(buf, append([]byte(utils.Username+" : "), message...))
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
@@ -688,12 +686,18 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 		for i := 0; i < len(channel.Peers); i += 1 {
 			peer, _ := utils.GetPeer(channel.Peers[i].String())
 			getRequest := func() []byte {
-				rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), []byte(message), channelName, peer.CryptoKey, privateKey)
+				rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), message, channelName, peer.CryptoKey, privateKey)
 				return rq
 			}
 
 			addr, _ := net.ResolveUDPAddr("udp", channel.Peers[i].String())
 			data, _ = SendRequest(conn, addr, peer.Key, okreply, getRequest)
+		}
+
+		if len(channel.Chat) <= 79 {
+			channel.Chat = append(channel.Chat, string(message))
+		} else {
+			channel.Chat = append(channel.Chat[1:], string(message))
 		}
 	} else {
 		var creatorChannel *utils.Peer
@@ -711,17 +715,11 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 		}
 
 		getRequest := func() []byte {
-			rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), []byte(buf), channelName, creatorChannel.CryptoKey, privateKey)
+			rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), message, channelName, creatorChannel.CryptoKey, privateKey)
 			return rq
 		}
 
 		data, _ = SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
-	}
-
-	if len(channel.Chat) <= 79 {
-		channel.Chat = append(channel.Chat, message)
-	} else {
-		channel.Chat = append(channel.Chat[1:], message)
 	}
 
 	return data

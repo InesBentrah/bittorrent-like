@@ -581,7 +581,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		SendMembersChannel(conn, channel, privateKey)
 
 		msgLeave := fmt.Sprintf("%s a quitte le channel", peerSender.Name)
-		SendMessageChannel(conn, nameChannel, msgLeave, true, privateKey)
+		SendMessageChannel(conn, nameChannel, []byte(msgLeave), true, privateKey)
 
 	case utils.ChannelMessage: //XXX
 		if utils.DebugAll {
@@ -612,7 +612,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 				channel.Chat = append(channel.Chat[1:], msgRecv)
 			}
 		} else {
-			SendMessageChannel(conn, nameChannel, string(msgRecv), true, privateKey)
+			SendMessageChannel(conn, nameChannel, []byte(msgRecv), true, privateKey)
 		}
 
 	case utils.ChannelFile:

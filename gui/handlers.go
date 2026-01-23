@@ -419,6 +419,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseMultipartForm(50 << 20)
 
 	if r.FormValue("file") != "" {
+		fmt.Println("(actionchannel)Envoyer d'un fichier")
 		tmpDir, _ := os.MkdirTemp("", "upload-*")
 
 		defer os.RemoveAll(tmpDir)
@@ -461,7 +462,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	} else if r.Form.Get("message") != "" {
 		fmt.Println("(actionchannel)Envoyer un message")
-		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, html.EscapeString(r.Form.Get("message")), isCreator, utils.PrivateKey)
+		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, append([]byte(utils.Username+" : "), []byte(html.EscapeString(r.Form.Get("message")))...), isCreator, utils.PrivateKey)
 
 	} else if r.FormValue("action-rm") != "" {
 		fmt.Println("(actionchannel)Expulser des peers")
@@ -469,7 +470,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		for _, peer := range selectedPeers {
 			src.RemovePeerFromChannel(ActualChannelName, peer.Adresse)
 			msgLeave := fmt.Sprintf("%s a été expulsé du channel", peer.Name)
-			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, msgLeave, true, utils.PrivateKey)
+			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte(msgLeave), true, utils.PrivateKey)
 		}
 		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
 
@@ -478,9 +479,10 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 		var selectedPeersAddr []net.Addr
 		for _, peer := range selectedPeers {
+			fmt.Println("peer name : ", peer.Name)
 			selectedPeersAddr = append(selectedPeersAddr, peer.Adresse)
 			msgLeave := fmt.Sprintf("%s a été ajouté au channel", peer.Name)
-			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, msgLeave, true, utils.PrivateKey)
+			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte(msgLeave), true, utils.PrivateKey)
 		}
 		fmt.Println("Nbr of peer added : ", len(selectedPeersAddr))
 
