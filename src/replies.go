@@ -588,7 +588,13 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMessage")
 		}
 		tmp := strings.Split(body, "\n")
-
+		fmt.Println("body : ", body)
+		fmt.Println("body en string : ", string(body))
+		if len(tmp) < 2 {
+			fmt.Println("Echec lors de la recuperation du texte du message")
+			fmt.Println("Voici le body : ", body)
+			return -1
+		}
 		nameChannel := tmp[0]
 		msgRecv := tmp[1]
 
