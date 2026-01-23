@@ -92,7 +92,7 @@ func ContainsSlice(tab1, tab2 []string) bool {
 	return true
 }
 
-func DownloadAll(hash []byte, path string, peer *utils.Peer) string {
+func DownloadAll(hash []byte, path string, nameComm string, peer *utils.Peer) string {
 	fmt.Println("*** downloadAll ***")
 	fmt.Print("path : ", path)
 
@@ -108,7 +108,7 @@ func DownloadAll(hash []byte, path string, peer *utils.Peer) string {
 		fmt.Println("(chunk/big)path :", path)
 		node := GetFile(data, peer)
 		if node != nil {
-			NodeToFic(peer, node, path, false)
+			NodeToFic(nameComm, node, path, false)
 		} else {
 			fmt.Println("(downloadAll) aie aie aie...")
 			return path
@@ -127,14 +127,14 @@ func DownloadAll(hash []byte, path string, peer *utils.Peer) string {
 			name := string(bytes.Trim(entries[i:i+32], "\x00"))
 			entryHash := entries[i+32 : i+64]
 
-			DownloadAll(entryHash, filepath.Join(path+"/"+name), peer)
+			DownloadAll(entryHash, filepath.Join(path+"/"+name), nameComm, peer)
 		}
 
 	case utils.BIGDIRECTORY:
 		entries := data[40:]
 		for i := 0; i+32 <= len(entries); i += 32 {
 			entryHash := entries[i : i+32]
-			DownloadAll(entryHash, path, peer)
+			DownloadAll(entryHash, path, nameComm, peer)
 		}
 
 	default:

@@ -313,7 +313,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 			if find != -1 {
 
 				if newnode.Type == utils.CHUNK || newnode.Type == utils.BIG {
-					src.NodeToFic(peer, newnode, entryname, true)
+					src.NodeToFic(peer.Name, newnode, entryname, true)
 
 				} else {
 					entries = make(map[string]([]byte))
@@ -334,7 +334,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 					end := time.Now()
 					log.Println("time to have file ", entryname, ": ", end.Sub(start).Seconds())
 					parentNode.Childrens = append(parentNode.Childrens, node)
-					src.NodeToFic(peer, node, entryname, true)
+					src.NodeToFic(peer.Name, node, entryname, true)
 
 				} else {
 

@@ -295,7 +295,7 @@ func GetSecret(id uint32, reply bool, PublicKeyCrypto *ecdh.PublicKey) []byte {
 	return SignMessage(msg, PrivateKey)
 }
 
-func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMessage bool, privateKey *ecdsa.PrivateKey) []byte {
+func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
 	sizemsg := 1024 - 64 // 64 pour la signature
 	if cryptoKey != nil && len(chatmsg)+12+16 > sizemsg {
 		log.Panic("msg too long need : len(msg)<=", sizemsg)
@@ -310,22 +310,15 @@ func GetChatMsg(id uint32, chatmsg []byte, cryptoKey *ecdh.PublicKey, channelMes
 			msg = make([]byte, 7+len(msgBytes))
 			binary.BigEndian.PutUint32(msg[0:4], id)
 
-			if channelMessage {
-				msg[4] = uint8(ChannelMessage)
-			} else {
-				msg[4] = uint8(ChatRequest)
-			}
+			msg[4] = uint8(ChatRequest)
+
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)))
 			copy(msg[7:], msgBytes)
 		} else {
 			msg = make([]byte, 7+len(chatmsg))
 			binary.BigEndian.PutUint32(msg[0:4], id)
 
-			if channelMessage {
-				msg[4] = uint8(ChannelMessage)
-			} else {
-				msg[4] = uint8(ChatRequest)
-			}
+			msg[4] = uint8(ChatRequest)
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(chatmsg)))
 			copy(msg[7:], chatmsg)
 		}
@@ -350,18 +343,17 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 				x += len(item.String()) + 1
 			}
 
-			msg = make([]byte, 7+1+len(channel.Name)+x)
+			body := channel.Name
+			if len(tmp) > 0 {
+				body += "\n" + strings.Join(tmp, "\n")
+			}
+
+			msg = make([]byte, 7+len(body))
 			binary.BigEndian.PutUint32(msg[0:4], id)
 
 			msg[4] = uint8(ChannelMembers)
-			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)+1+x))
+			binary.BigEndian.PutUint16(msg[5:7], uint16(len(body)))
 
-			fmt.Println("liste des peers a ajouter : ", strings.Join(tmp, "\n"))
-
-			body := channel.Name + "\n"
-			if len(tmp) > 0 {
-				body = channel.Name + "\n" + strings.Join(tmp, "\n")
-			}
 			copy(msg[7:], body)
 			return SignMessage(msg, privateKey)
 
@@ -381,6 +373,64 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 
 		return SignMessage(msg, privateKey)
 	}
+}
+
+func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
+	msgFinal := append([]byte(channelName+"\n"), chatmsg...)
+
+	sizemsg := 1024 - 64 // 64 pour la signature
+	if cryptoKey != nil && len(msgFinal)+12+16 > sizemsg {
+		log.Panic("msg too long need : len(msg)<=", sizemsg)
+	} else if len(msgFinal) > sizemsg {
+		log.Panic("msg too long need : len(msg)<=", sizemsg)
+	}
+
+	var msg []byte
+	if cryptoKey != nil {
+		msgBytes := Encryption(msgFinal, cryptoKey)
+		msg = make([]byte, 7+len(msgBytes))
+		binary.BigEndian.PutUint32(msg[0:4], id)
+
+		msg[4] = uint8(ChannelMessage)
+
+		binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)))
+		copy(msg[7:], msgBytes)
+	} else {
+		msg = make([]byte, 7+len(msgFinal))
+		binary.BigEndian.PutUint32(msg[0:4], id)
+
+		msg[4] = uint8(ChannelMessage)
+
+		binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgFinal)))
+		copy(msg[7:], msgFinal)
+	}
+	return SignMessage(msg, privateKey)
+}
+
+func GetChannelFile(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, channelName string, key *ecdh.PublicKey) []byte {
+	var body []byte
+	var msg []byte
+
+	if reply && accept {
+		body = append(GetHashOfNode(*node), uint8(node.Type))
+		body = append(body, node.Content...)
+	} else {
+		body = hashforRq
+	}
+
+	lValue := len(body)
+
+	if key != nil {
+		body = Encryption(body, key)
+	}
+
+	msg = make([]byte, 7+len(body))
+	binary.BigEndian.PutUint32(msg[0:4], id)
+	msg[4] = uint8(ChannelFile)
+	binary.BigEndian.PutUint16(msg[5:7], uint16(lValue+len(channelName)+1))
+	copy(msg[7:], (channelName + "\n"))
+	copy(msg[7+len(channelName)+1:], body)
+	return msg
 }
 
 func SignMessage(msg []byte, privateKey *ecdsa.PrivateKey) []byte {

@@ -1,11 +1,11 @@
-body {
+body{
     font-family: Arial, sans-serif;
     background-color: beige;
     display: flex;
     justify-content: center;
-    align-items: center;
-    height: 100vh;
-    margin: 0;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px;
 }
 
 .form-container-channel, .form-container-peers {

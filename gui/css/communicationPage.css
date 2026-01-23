@@ -10,8 +10,9 @@ body{
     background-color: beige;
     display: flex;
     justify-content: center;
-    align-items: center;
-    height: 100vh;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px;
 }
 
 .container, .tree, .chat {
@@ -29,22 +30,23 @@ body{
     display: flex;
     gap: 10px;
     overflow-y: auto;
+    max-height: 85vh
 }
 
 .tree {
-    margin-left: 20px;
     overflow-y: auto;
     overflow-x: hidden;
-
+    width: 400px;
+    max-height: 85vh;
 }
 
 .messages {
-    flex: 1;
-    overflow-y: auto;
     background: white;
-    padding: 8px; 
+    padding: 4px 6px; 
     border: 1px solid beige;
-    overflow-x: hidden;
+    font-size: 0.8em;
+    margin-bottom: 4px;
+    line-height: 1.2em;
 }
 
 .chat-form {

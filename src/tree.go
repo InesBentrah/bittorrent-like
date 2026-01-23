@@ -283,11 +283,11 @@ func TabToNode(tabNode []*utils.Node) []*utils.Node {
 	return tabNode
 }
 
-func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool) {
+func NodeToFic(nameComm string, root *utils.Node, filename string, single bool) {
 	// test de creation du file downloads
 	var file *os.File
 	var err error
-	if peer == nil {
+	if nameComm == "" {
 		file, err = os.OpenFile("./"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 		if err != nil {
 			log.Fatal(err)
@@ -295,11 +295,11 @@ func NodeToFic(peer *utils.Peer, root *utils.Node, filename string, single bool)
 
 	} else {
 		if single {
-			if _, err := os.Stat("Downloads/" + peer.Name); os.IsNotExist(err) {
-				os.Mkdir("Downloads/"+peer.Name, 0755)
+			if _, err := os.Stat("Downloads/" + nameComm); os.IsNotExist(err) {
+				os.Mkdir("Downloads/"+nameComm, 0755)
 			}
 
-			file, err = os.OpenFile("Downloads/"+peer.Name+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+			file, err = os.OpenFile("Downloads/"+nameComm+"/"+filename, os.O_APPEND|os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
 			if err != nil {
 				log.Fatal(err)
 			}

@@ -321,7 +321,7 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 	msg := r.Form.Get("message")
 
 	if r.FormValue("download-all") != "" {
-		src.DownloadAll(CurrentHashAsked[7:39], "Downloads/"+ActualPeer.Name+"/"+CurrentDirectory, ActualPeer)
+		src.DownloadAll(CurrentHashAsked[7:39], "Downloads/"+ActualPeer.Name+"/"+CurrentDirectory, ActualPeerName, ActualPeer)
 		http.Redirect(w, r, "/communication", http.StatusSeeOther)
 		return
 
@@ -359,7 +359,7 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 		if CurrentHashAsked[39] == utils.CHUNK || CurrentHashAsked[39] == utils.BIG {
 			os.MkdirAll("Downloads/"+ActualPeerName+"/"+CurrentDirectory, 0755)
 			node := src.GetFile(CurrentHashAsked, ActualPeer)
-			src.NodeToFic(ActualPeer, node, filename, true)
+			src.NodeToFic(ActualPeerName, node, filename, true)
 
 		} else if CurrentHashAsked[39] == utils.DIRECTORY || CurrentHashAsked[39] == utils.BIGDIRECTORY {
 			HashDirectory[LenHashDirectory] = CurrentHashAsked
@@ -394,7 +394,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 
 	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
-	fmt.Println("JE SUIS LE CREATEURRRR")
+	// fmt.Println("JE SUIS LE CREATEURRRR")
 
 	selectedPeers := []*utils.Peer{}
 
@@ -413,8 +413,8 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseMultipartForm(50 << 20)
 
-	fmt.Println("Nbrs de peers concernés dans l'actions channel : ", len(selectedPeers))
-	fmt.Println("Peers concernés dans l'actions channel : ", selectedPeers[0].Name)
+	// fmt.Println("Nbrs de peers concernés dans l'actions channel : ", len(selectedPeers))
+	// fmt.Println("Peers concernés dans l'actions channel : ", selectedPeers[0].Name)
 
 	if r.FormValue("file") != "" {
 		tmpDir, _ := os.MkdirTemp("", "upload-*")

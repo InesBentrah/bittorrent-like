@@ -565,7 +565,7 @@ func SendChatMsg(conn *net.UDPConn, destAddr string, message string, privateKey 
 		buf := make([]byte, len(message)+len(utils.Username)+3)
 		copy(buf, append([]byte(utils.Username+" : "), message...))
 
-		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, false, privateKey)
+		rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, privateKey)
 		return rq
 	}
 	okreply := func(codeReply uint8) bool {
@@ -702,7 +702,7 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 		for i := 0; i < len(channel.Peers); i += 1 {
 			peer, _ := utils.GetPeer(channel.Peers[i].String())
 			getRequest := func() []byte {
-				rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), peer.CryptoKey, true, privateKey)
+				rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), []byte(message), channelName, peer.CryptoKey, privateKey)
 				return rq
 			}
 
@@ -725,7 +725,7 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message string, i
 		}
 
 		getRequest := func() []byte {
-			rq := utils.GetChatMsg(binary.BigEndian.Uint32(id), []byte(message), creatorChannel.CryptoKey, true, privateKey)
+			rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), []byte(message), channelName, creatorChannel.CryptoKey, privateKey)
 			return rq
 		}
 

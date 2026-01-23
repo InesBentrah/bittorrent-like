@@ -523,39 +523,22 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	fmt.Println("*** ChannelReply ***")
 
 	length := binary.BigEndian.Uint16(data[5:7])
-	nameAndMembers := string(data[7 : 7+length])
+	body := string(data[7 : 7+length])
 
-	tmp := strings.Split(nameAndMembers, "\n")
-	nameChannel := tmp[0]
-
-	fmt.Println("nameChannel : ", nameChannel)
-
-	var channelMembers []net.Addr = nil
-	for _, item := range tmp[1:] {
-		item = strings.TrimSpace(item)
-		if item == "" {
-			continue
-		}
-		fmt.Printf("RAW MEMBER STRING = [%q]\n", item)
-		addr, err := net.ResolveUDPAddr("udp", item)
-		if err != nil {
-			fmt.Println("Error while trying to resolve UDP address : ", err)
-		}
-		channelMembers = append(channelMembers, addr)
-	}
-
-	peer := utils.FindPeer(destAddr.String())
-	fmt.Println("REQUETE CHANNEL RECU DE : ", peer.Name)
+	peerSender := utils.FindPeer(destAddr.String())
+	fmt.Println("REQUETE CHANNEL RECU DE : ", peerSender.Name)
 
 	switch data[4] {
 	case utils.ChannelCreation: // XXX
 		fmt.Println("ChannelCreation : donc ajout dans notre liste")
 
+		nameChannel := body[:length]
+
 		newChannel := &utils.Channel{
 			Name:    nameChannel,
-			Creator: GetPeerAdresses(peer.Name),
-			Peers:   channelMembers,
-			Chat:    []string{}, // on fait le choix que les nouveau arrivant ne voit pas les echanges precedents
+			Creator: GetPeerAdresses(peerSender.Name),
+			Peers:   []net.Addr{},
+			Chat:    []string{},
 		}
 
 		utils.Channels = append(utils.Channels, newChannel)
@@ -563,38 +546,55 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	case utils.ChannelMembers: // XXX
 		fmt.Println("ChannelMembers : donc +size(channelMembers) peer dans le channel")
 		// Action de l'owner toujours
-		fmt.Println("Personnes qui doivent être ajouté dans le channel : ", channelMembers)
+		tmp := strings.Split(body, "\n")
+		nameChannel := tmp[0]
 
-		channel := FindChannelByName(nameChannel)
-		if channel == nil {
-			fmt.Println("JE VAIS TOUT CASSER LA!")
+		fmt.Println("nameChannel : ", string(nameChannel))
+
+		var channelMembers []net.Addr = nil
+		for _, item := range tmp[1:] {
+			item = strings.TrimSpace(item)
+			if item == "" {
+				continue
+			}
+			fmt.Printf("RAW MEMBER STRING = [%q]\n", item)
+
+			addr, _ := net.ResolveUDPAddr("udp", item)
+			channelMembers = append(channelMembers, addr)
 		}
-		fmt.Println("Avant les ajout dans le channel : ", len(channel.Peers))
+
 		AddPeerFromChannel(nameChannel, channelMembers)
-		fmt.Println("Apres appel de add peer : ", len(channel.Peers))
 
 	case utils.ChannelLeave: /// XXX
 		fmt.Println("ChannelLeave: donc -1 peer dans le channel(TU ES LE PROPRIO)")
 		// Donc reception par le proprio qui doit refaire un channelMembers
 		// donc on le supprime de notre liste et on renvoie la liste des membres sans cette personne
+		nameChannel := body[:length]
+
 		RemovePeerFromChannel(nameChannel, destAddr)
 		channel := FindChannelByName(nameChannel)
 		SendMembersChannel(conn, channel, privateKey)
 
-		msgLeave := fmt.Sprintf("%s a quitte le channel", peer.Name)
+		msgLeave := fmt.Sprintf("%s a quitte le channel", peerSender.Name)
 		SendMessageChannel(conn, nameChannel, msgLeave, true, privateKey)
 
 	case utils.ChannelMessage: //XXX
 		fmt.Println("ChannelMessage")
+		tmp := strings.Split(body, "\n")
+
+		nameChannel := tmp[0]
+		msgRecv := tmp[1]
+
 		channel := FindChannelByName(nameChannel)
 
-		msgRecv := string(data[7 : 7+length])
-		if peer.CryptoKey != nil {
-			msgRecv = string(utils.Decryption(data[7:7+length], peer.CryptoKey))
+		fmt.Println("channelName :", nameChannel)
+
+		if peerSender.CryptoKey != nil {
+			msgRecv = string(utils.Decryption(data[7:7+length], peerSender.CryptoKey))
 		}
 
-		fmt.Println("peerName : ", peer.Name)
-		if !ContainsSlice([]string{peer.Name}, channel.Creator) {
+		fmt.Println("peerName : ", peerSender.Name)
+		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
 			if len(channel.Chat) <= 79 {
 				channel.Chat = append(channel.Chat, msgRecv)
 			} else {
@@ -606,15 +606,19 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 	case utils.ChannelFile:
 		fmt.Println("ChannelFile")
-		channel := FindChannelByName(nameChannel)
+		tmp := strings.Split(body, "\n")
 
-		if !ContainsSlice([]string{peer.Name}, channel.Creator) {
-			DownloadAll(data[7:39], "Downloads/Channels/"+nameChannel, peer)
+		nameChannel := tmp[0]
+		hash := []byte(tmp[1])
+
+		channel := FindChannelByName(nameChannel)
+		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
+			DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
 		} else {
-			path := DownloadAll(data[7:39], "Downloads/Channels/"+nameChannel, peer)
+			path := DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
 			node := CreateTree([]string{path})
 
-			addr, _ := net.ResolveUDPAddr("udp", peer.Adresse.String())
+			addr, _ := net.ResolveUDPAddr("udp", peerSender.Adresse.String())
 
 			SendDataChannel(utils.ConnCommu, nameChannel, node.Content, true, utils.PrivateKey, addr)
 		}

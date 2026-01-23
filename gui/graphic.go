@@ -345,16 +345,14 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 	for _, addr := range ActualChannel.Creator {
 		// ça veut dire que l'on a bien eu un handshake avec ce createur (si pas nous)(sinon, il n'aurait pas pu nous inviter)
 		peer, ok = utils.GetPeer(addr)
-		if ok != false {
-			continue
-		}
-
-		if isCreator {
-			peersList += fmt.Sprintf(`<label>👑 ME 👑</label>`)
-			break
-		} else {
-			peersList += fmt.Sprintf(`<label><input type="radio" name="peer-rm" value="%s">👑 %s 👑</label>`, html.EscapeString(peer.Name), html.EscapeString(peer.Name))
-			break
+		if ok == true {
+			if isCreator {
+				peersList += fmt.Sprintf(`<label>👑 ME 👑</label>`)
+				break
+			} else {
+				peersList += fmt.Sprintf(`<label><input type="radio" name="peer-rm" value="%s">👑 %s 👑</label>`, html.EscapeString(peer.Name), html.EscapeString(peer.Name))
+				break
+			}
 		}
 	}
 
@@ -362,7 +360,9 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 		peersList += `<li class="peer">`
 
 		peer := utils.FindPeer(ActualChannel.Peers[i].String())
-
+		if peer == nil {
+			continue
+		}
 		if !isCreator {
 			peersList += fmt.Sprintf(`%s`, html.EscapeString(peer.Name))
 		} else {

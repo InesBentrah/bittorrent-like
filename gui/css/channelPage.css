@@ -3,17 +3,27 @@ body{
     background-color: beige;
     display: flex;
     justify-content: center;
-    align-items: center;
-    height: 100vh;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px;
 }
 
-.forms, .chat, .peers, .shared-root {
+.forms, .chat, .peers {
     background-color: #fff;
     padding: 2em 3em;
     border-radius: 10px;
     box-shadow: 0 4px 10px rgba(0,0,0,0.1);
     text-align: center;
     overflow: hidden;
+}
+
+.messages {
+    background: white;
+    padding: 4px 6px; 
+    border: 1px solid beige;
+    font-size: 0.8em;
+    margin-bottom: 4px;
+    line-height: 1.2em;
 }
 
 .forms{
