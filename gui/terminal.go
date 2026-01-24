@@ -73,6 +73,8 @@ func GuiTerminal() {
 		}()
 	}
 
+	utils.MyAddr = src.GetPeerAdresses(utils.Username)
+
 	//* thread pour clean les peer non connecter
 	go func() {
 		timeSleep := 1 * time.Minute
@@ -97,7 +99,7 @@ func GuiTerminal() {
 	}()
 	time.Sleep(1 * time.Second)
 	if utils.DebugAll {
-		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
+		fmt.Println("MON ADRESSE: ", utils.MyAddr)
 	}
 	var peer *utils.Peer
 

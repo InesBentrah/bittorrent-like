@@ -809,6 +809,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMembers : donc +size(channelMembers) peer dans le channel")
 		}
 
+		body := data[7 : len(data)-64]
 		tmp := strings.Split(string(body), "\n")
 		nameChannel := tmp[0]
 
@@ -823,7 +824,12 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			addrStr := string(item)
 			fmt.Printf("RAW MEMBER STRING = [%q]\n", addrStr)
 
-			addr, _ := net.ResolveUDPAddr("udp", addrStr)
+			addr, err := net.ResolveUDPAddr("udp", addrStr)
+			if err != nil {
+				fmt.Println("ERREUR ARRIVE : ", err)
+				return -1
+			}
+
 			channelMembers = append(channelMembers, addr)
 			for _, addrPeer := range GetPeerAdresses(utils.Username) {
 				if addrPeer == addrStr {

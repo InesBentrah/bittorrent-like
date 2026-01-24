@@ -261,24 +261,20 @@ func GetChannel(id uint32, reply bool, join bool, channel *Channel, privateKey *
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(body)))
 
 			copy(msg[7:], body)
-			return SignMessage(msg, privateKey)
-
 		} else {
 			binary.BigEndian.PutUint32(msg[0:4], id)
 			msg[4] = uint8(ChannelLeave)
 			binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)))
 			copy(msg[7:], channel.Name)
-
-			return SignMessage(msg, privateKey)
 		}
 	} else {
 		binary.BigEndian.PutUint32(msg[0:4], id)
 		msg[4] = uint8(ChannelCreation)
 		binary.BigEndian.PutUint16(msg[5:7], uint16(len(channel.Name)))
 		copy(msg[7:], channel.Name)
-
-		return SignMessage(msg, privateKey)
 	}
+
+	return SignMessage(msg, privateKey)
 }
 
 func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecdh.PublicKey, privateKey *ecdsa.PrivateKey) []byte {

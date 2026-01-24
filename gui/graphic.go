@@ -170,7 +170,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 
 		msgChannel := ""
 		if ActualChannel != nil {
-			tmp := src.PeerIsInChannel(ActualChannel.Name, src.GetPeerAdresses(utils.Username))
+			tmp := src.PeerIsInChannel(ActualChannel.Name, utils.MyAddr)
 			if tmp != -1 {
 				msgChannel = `<div class="err"><p>You are not a member of this channel</p></div><br>`
 			}
@@ -311,7 +311,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
+	isCreator := src.ContainsSlice(ActualChannel.Creator, utils.MyAddr)
 
 	tmp := ""
 	for i := 0; i < len(ActualChannel.Chat); i++ {

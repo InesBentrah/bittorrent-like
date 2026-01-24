@@ -826,6 +826,8 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 		fmt.Println("*** KEEPALIVE *** with", destAddr)
 	}
 
+	fmt.Println("*** KEEPALIVE *** with", destAddr)
+
 	for {
 		_, ok := utils.GetPeer(destAddr)
 		if !ok {

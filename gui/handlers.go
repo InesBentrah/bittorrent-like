@@ -100,10 +100,12 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 						} else {
 							fmt.Println("HANSHAKE SUCCEED")
 						}
+						utils.MyAddr = src.GetPeerAdresses(utils.Username)
 					}
 				}
 			}()
 		}
+		utils.MyAddr = src.GetPeerAdresses(utils.Username)
 
 		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 
@@ -346,7 +348,7 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 		// c'est un envoi de messages
 		src.SendChatMsg(utils.ConnCommu, ActualPeer.Adresse.String(), msg, utils.PrivateKey)
 
-	} else {
+	} else if filename != "" {
 		hash, _ := Entries[filename]
 
 		// C'est un datumRequest
@@ -392,7 +394,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseForm()
 
-	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
+	isCreator := src.ContainsSlice(ActualChannel.Creator, utils.MyAddr)
 
 	selectedPeers := []*utils.Peer{}
 
@@ -462,7 +464,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		utils.ChannelTree[string(hashNode)] = node
 		src.InitArbreMap(true, ActualChannelName)
 
-		netAddr, err := net.ResolveUDPAddr("udp", src.GetPeerAdresses(utils.Username)[0])
+		netAddr, err := net.ResolveUDPAddr("udp", utils.MyAddr[0])
 		if err == nil {
 			src.SendDataChannel(utils.ConnCommu, ActualChannelName, hashNode, isCreator, netAddr)
 		}
@@ -532,7 +534,7 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 				// On a des applications de communications qu ne bloque pas les groupes de mêmes noms donc tester sur les groupes d'user est déjà ça...
 				newChannel := &utils.Channel{
 					Name:    channelName,
-					Creator: src.GetPeerAdresses(utils.Username),
+					Creator: utils.MyAddr,
 					Peers:   []net.Addr{},
 					Chat:    []string{},
 				}
@@ -565,8 +567,8 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 		if ActualChannel == nil {
 			fmt.Println("oh wow...")
 		}
-		tmp := src.PeerIsInChannel(ActualChannelName, src.GetPeerAdresses(utils.Username))
-		isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
+		tmp := src.PeerIsInChannel(ActualChannelName, utils.MyAddr)
+		isCreator := src.ContainsSlice(ActualChannel.Creator, utils.MyAddr)
 
 		fmt.Println("isCreator : ", isCreator)
 		fmt.Println("tmp (indice de placement dans le channel "+ActualChannelName+") : ", tmp)
