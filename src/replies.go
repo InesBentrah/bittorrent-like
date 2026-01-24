@@ -424,6 +424,7 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 			}
 
 		}
+		SendPingReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]))
 
 		getRequest := func() []byte {
 			id := utils.GenereNewID()
@@ -460,6 +461,8 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 				return nil
 			}
 		}
+
+		SendPingReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]))
 
 		getRequest := func() []byte {
 			id := utils.GenereNewID()
