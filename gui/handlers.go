@@ -90,7 +90,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 			go func() {
 				var x int
 				for {
-					time.Sleep(10 * time.Minute)
+					time.Sleep(5 * time.Minute)
 					if src.Subscribe(utils.Username, utils.PublicKey) {
 						fmt.Println("Succeed to publish key")
 						fmt.Println("Apppel n°", x, "de handshake...")
