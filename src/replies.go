@@ -811,6 +811,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 
 		body := data[7 : len(data)-64]
 		tmp := strings.Split(string(body), "\n")
+		fmt.Println("le tableau de membres recu apres slit", tmp)
 		nameChannel := tmp[0]
 
 		fmt.Println("nameChannel : ", string(nameChannel))
