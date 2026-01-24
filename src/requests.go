@@ -350,18 +350,25 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 				}
 
 				// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
-				if len(buffer) != (7+int(length)+64) || length <= 4 {
-					return nil, -1
-				}
-				signature := buffer[7+length:]
-				// Si la signature différent ignorée le message
-				if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
-					if utils.DebugAll {
-						log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+
+				if request[4] == utils.HelloRequest {
+					if len(buffer) != (7+int(length)+64) || length <= 4 {
+						return nil, -1
 					}
+					signature := buffer[7+length:]
+
+					// Si la signature différent ignorée le message
+					if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+						if utils.DebugAll {
+							log.Println("PAS LA BONNE SIGNATURE !!!!!!")
+						}
+						return nil, -1
+					}
+					return buffer, rp.Size
+				} else {
+					return buffer, rp.Size
 				}
 
-				return buffer, rp.Size
 			case <-time.After(time.Duration(RTT) * time.Second):
 				if RTT >= Seuil {
 					log.Println("Reach RTT seuil retransmission failed")
@@ -388,7 +395,7 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 
 }
 
-func SendHelloRequest(con *net.UDPConn, destname string, destAddr string, destPublicKey *ecdsa.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
+func SendHelloRequest(con *net.UDPConn, destAddr string, destPublicKey *ecdsa.PublicKey, privateKey *ecdsa.PrivateKey) []byte {
 	if utils.DebugExecution || utils.DebugAll {
 		log.Println("*** SEND HELLOREQUEST ***")
 	}
@@ -895,7 +902,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 			return false, ""
 		} else {
 
-			data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
+			data = SendHelloRequest(conn, item, peerPublicKey, utils.PrivateKey)
 			if data != nil {
 				if utils.DebugAll {
 					fmt.Println("Succes de l'envoie du HelloRequest")
@@ -907,7 +914,7 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 					fmt.Println("(handshake) NATTraversal")
 				}
 				NATTraversal(conn, item, utils.PrivateKey)
-				data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
+				data = SendHelloRequest(conn, item, peerPublicKey, utils.PrivateKey)
 				if data != nil {
 					peerAddr = item
 					break
