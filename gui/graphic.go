@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// *** On ne peut inviter que les gens avec qui ont a déjà fait un handshake ***
-// *** Est ce que l'on force les gens d'un même channel à fair eun handshake avec les autres membres du channel ? ***
-
 func NameGet(w http.ResponseWriter, r *http.Request) {
 	msg := ""
 	if NameUsed {

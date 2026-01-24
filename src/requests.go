@@ -304,6 +304,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 			}
 			return buffer, len(buffer)
 
+		case utils.DownloadFinished:
+			return buffer, len(buffer)
+
 		default:
 			if utils.DebugExecution || utils.DebugAll {
 				log.Println("==>> Reception d'un TypeMsg unknown")
@@ -725,12 +728,12 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message []byte, i
 	return data
 }
 
-func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, isCreator bool, privateKey *ecdsa.PrivateKey, senderAddr *net.UDPAddr) int {
+func SendDataChannel(conn *net.UDPConn, channelName string, node *utils.Node, isCreator bool, privateKey *ecdsa.PrivateKey, senderAddr *net.UDPAddr) int {
 	if utils.DebugExecution || utils.DebugAll {
 		fmt.Println("*** SendDataChannel ***")
 	}
 
-	content := SearchHashFromMap(data[7:39])
+	id := utils.GenereNewID()
 
 	okreply := func(codeReply uint8) bool {
 		return codeReply == utils.PingReply
@@ -744,16 +747,13 @@ func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, isCreat
 
 			getRequest := func() []byte {
 				var DatumReply []byte
-				if content == nil {
-					DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, nil, nil, peerDest.CryptoKey), privateKey)
-					fmt.Println("Hash unknown !!!")
-				} else {
-					DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, peerDest.CryptoKey)
-				}
+				DatumReply = utils.GetChannelFile(binary.BigEndian.Uint32(id), node, channel.Name, peerDest.CryptoKey)
+
 				return DatumReply
 			}
 
-			data, _ = SendRequest(conn, addr, peerDest.Key, okreply, getRequest)
+			utils.FollowUpDownload[string(utils.GetHashOfNode(*node))] += 1
+			SendRequest(conn, addr, peerDest.Key, okreply, getRequest)
 		}
 	} else {
 		var creatorChannel *utils.Peer
@@ -773,16 +773,14 @@ func SendDataChannel(conn *net.UDPConn, channelName string, data []byte, isCreat
 
 		getRequest := func() []byte {
 			var DatumReply []byte
-			if content == nil {
-				DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, nil, nil, creatorChannel.CryptoKey), privateKey)
-				fmt.Println("Hash unknown !!!")
-			} else {
-				DatumReply = utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, true, content, nil, creatorChannel.CryptoKey)
-			}
+			DatumReply = utils.GetChannelFile(binary.BigEndian.Uint32(id), node, channel.Name, creatorChannel.CryptoKey)
+
 			return DatumReply
 		}
-		data, _ = SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
+		utils.FollowUpDownload[string(utils.GetHashOfNode(*node))] += 1
+		SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
 	}
+
 	return 0
 }
 

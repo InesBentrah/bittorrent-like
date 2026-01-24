@@ -316,16 +316,12 @@ func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecd
 	return SignMessage(msg, privateKey)
 }
 
-func GetChannelFile(id uint32, reply bool, accept bool, node *Node, hashforRq []byte, channelName string, key *ecdh.PublicKey) []byte {
+func GetChannelFile(id uint32, node *Node, channelName string, key *ecdh.PublicKey) []byte {
 	var body []byte
 	var msg []byte
 
-	if reply && accept {
-		body = append(GetHashOfNode(*node), uint8(node.Type))
-		body = append(body, node.Content...)
-	} else {
-		body = hashforRq
-	}
+	body = append(GetHashOfNode(*node), uint8(node.Type))
+	body = append(body, node.Content...)
 
 	lValue := len(body)
 
@@ -339,6 +335,16 @@ func GetChannelFile(id uint32, reply bool, accept bool, node *Node, hashforRq []
 	binary.BigEndian.PutUint16(msg[5:7], uint16(lValue+len(channelName)+1))
 	copy(msg[7:], (channelName + "\n"))
 	copy(msg[7+len(channelName)+1:], body)
+	return msg
+}
+
+func GetDownloadFinished(id uint32, channelName string, hash []byte) []byte {
+	msg := make([]byte, 7+len(channelName)+1+len(hash))
+	binary.BigEndian.PutUint32(msg[0:4], id)
+	msg[4] = uint8(DownloadFinished)
+	binary.BigEndian.PutUint16(msg[5:7], uint16(len(channelName)+len(hash)+1))
+	copy(msg[7:], channelName+"\n")
+	copy(msg[7+len(channelName)+1:], hash)
 	return msg
 }
 

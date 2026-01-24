@@ -16,6 +16,7 @@ import (
 )
 
 var tabhash map[[32]byte][]byte = make(map[[32]byte][]byte)
+var tabhashChannel map[string]map[[32]byte][]byte = make(map[string]map[[32]byte][]byte)
 
 func GetContentFile(file *os.File, index int64) []byte {
 	data := make([]byte, 1024)
@@ -650,13 +651,20 @@ func SearchFromHash(root *utils.Node, hash []byte, peer *utils.Peer) (*utils.Nod
 	return &utils.Node{}, -1
 }
 
-func CreateTreeFromDir() *utils.Node {
+func CreateTreeFromDir(channel bool, name string) *utils.Node {
 	path := "ressources/uploads"
 	os.MkdirAll(path, 0755)
 
 	node := parcourirArborescence(path)
 	data := append([]byte{byte(node.Type)}, node.Content...)
-	tabhash[sha256.Sum256(data)] = data
+	if channel {
+		if tabhashChannel[name] == nil {
+			tabhashChannel[name] = make(map[[32]byte][]byte)
+		}
+		tabhashChannel[name][sha256.Sum256(data)] = data
+	} else {
+		tabhash[sha256.Sum256(data)] = data
+	}
 	return node
 
 }
@@ -868,7 +876,7 @@ func SearchHash(hash []byte) *utils.Node {
 
 }
 
-func InitArbreMap() {
+func InitArbreMap(channel bool, name string) {
 
 	stack := []*utils.Node{utils.Root}
 
@@ -877,11 +885,22 @@ func InitArbreMap() {
 		stack = stack[1:]
 		stack = append(stack, curr.Childrens...)
 		data := append([]byte{byte(curr.Type)}, curr.Content...)
-		tabhash[sha256.Sum256(data)] = data
+		if channel {
+			if tabhashChannel[name] == nil {
+				tabhashChannel[name] = make(map[[32]byte][]byte)
+			}
+			tabhashChannel[name][sha256.Sum256(data)] = data
+		} else {
+			tabhash[sha256.Sum256(data)] = data
+		}
 	}
 
 }
 
-func SearchHashFromMap(hash []byte) []byte {
-	return tabhash[[32]byte(hash)]
+func SearchHashFromMap(channel bool, name string, hash []byte) []byte {
+	if channel {
+		return tabhashChannel[name][[32]byte(hash)]
+	} else {
+		return tabhash[[32]byte(hash)]
+	}
 }

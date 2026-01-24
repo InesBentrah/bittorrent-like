@@ -9,23 +9,23 @@ import (
 )
 
 func main() {
-	terminal := flag.Bool("terminal", false, "Lancer en mode terminal !!")
-	graphique := flag.Bool("graphique", false, "Lancer en mode graphique !!")
+	terminal := flag.Bool("terminal", false, "Launch terminal mode!!")
+	graphic := flag.Bool("graphic", false, "Launch graphic mode!!")
 
 	flag.Parse()
 
 	if *terminal {
-		utils.Root = src.CreateTreeFromDir()
-		src.InitArbreMap()
+		utils.Root = src.CreateTreeFromDir(false, "")
+		src.InitArbreMap(false, "")
 		gui.GuiTerminal()
 
-	} else if *graphique {
+	} else if *graphic {
 		gui.GuiGraphic()
 
 	} else {
-		fmt.Println("Pas de choix = terminal...")
-		utils.Root = src.CreateTreeFromDir()
-		src.InitArbreMap()
+		fmt.Println("Didn't make a choice ? Never mind, go for the terminal mode...")
+		utils.Root = src.CreateTreeFromDir(false, "")
+		src.InitArbreMap(false, "")
 		gui.GuiTerminal()
 	}
 }

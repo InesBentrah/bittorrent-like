@@ -6,8 +6,8 @@ all :
 terminal : 
 	go run . -terminal
 
-graphique :
-	go run . -graphique
+graphic :
+	go run . -graphic
 	
 test : 
 	go test ./test -v

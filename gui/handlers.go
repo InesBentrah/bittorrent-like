@@ -128,7 +128,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("Verification de la taille du multipartform : ", r.MultipartForm)
 	if r.MultipartForm == nil || r.MultipartForm.File == nil {
 		utils.Root = src.CreateTree([]string{})
-		src.InitArbreMap()
+		src.InitArbreMap(false, "")
 		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 		return
 	}
@@ -140,7 +140,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	if len(fileHeaders) == 0 {
 		utils.Root = src.CreateTree([]string{})
-		src.InitArbreMap()
+		src.InitArbreMap(false, "")
 
 		fmt.Println("(upload) passage de validationfile a true")
 		ValidationFile = true
@@ -214,7 +214,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Println("filenames", filesnames)
 	utils.Root = src.CreateTree(filesnames)
-	src.InitArbreMap()
+	src.InitArbreMap(false, "")
 
 	fmt.Println("CREATION DU ROOT")
 	fmt.Println("PRINT DE UPLOAD")
@@ -276,7 +276,7 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("BLOCK DE NOEUDS")
 		CurrentNode = ActualPeer.Root
 		Entries = make(map[string]([]byte))
-		GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
+		src.GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
 		utils.AddPeerConnected(ActualPeer)
 
 		fmt.Println("GO SUR COMMUNICATION")
@@ -340,7 +340,7 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 
 			CurrentNode, _ = src.SearchFromHash(CurrentNode, CurrentHashAsked, ActualPeer)
 			Entries = make(map[string]([]byte))
-			GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
+			src.GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
 		}
 		http.Redirect(w, r, "/communication", http.StatusSeeOther)
 		return
@@ -375,14 +375,13 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 			fmt.Println("CurrentNode.Content : ", CurrentNode.Content)
 
 			Entries = make(map[string]([]byte))
-			GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
+			src.GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
 		}
 	}
 	http.Redirect(w, r, "/communication", http.StatusSeeOther)
 }
 
 func channelHandler(w http.ResponseWriter, r *http.Request) {
-	//Section print
 	fmt.Println("*** channelHandler ***")
 	fmt.Println("ActualChannelName : ", ActualChannelName)
 	fmt.Println("liste des peers du channel:", ActualChannel.Peers)
@@ -416,15 +415,17 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	fileHeaders := []*multipart.FileHeader{}
 
 	r.ParseMultipartForm(50 << 20)
-	if r.MultipartForm != nil || r.MultipartForm.File != nil {
-		fileHeaders = r.MultipartForm.File["files"]
+	if r.MultipartForm != nil && r.MultipartForm.File != nil {
+		if fh, ok := r.MultipartForm.File["files"]; ok {
+			fileHeaders = fh
+		}
 	}
 
 	if len(fileHeaders) > 0 {
 		fmt.Println("(actionchannel)Envoyer d'un fichier")
-		tmpDir, _ := os.MkdirTemp("", "upload-*")
+		uploads := "./upload-channel"
+		os.MkdirAll(uploads, 0755)
 
-		defer os.RemoveAll(tmpDir)
 		fileHeaders := r.MultipartForm.File["files"]
 
 		var files []string
@@ -434,7 +435,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
-			dstPath := filepath.Join(tmpDir, file.Filename)
+			dstPath := filepath.Join(uploads, file.Filename)
 			dst, err := os.Create(dstPath)
 			if err != nil {
 				src.Close()
@@ -447,16 +448,28 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 			files = append(files, dstPath)
 		}
-		netAddr, err := net.ResolveUDPAddr("udp", src.GetPeerAdresses(utils.Username)[0])
-		if err == nil {
-			src.SendDataChannel(utils.ConnCommu, ActualChannelName, src.CreateTree(files).Content, isCreator, utils.PrivateKey, netAddr)
+
+		filesChannels, err := os.ReadDir(uploads)
+		if err != nil {
+			log.Fatal("uplaod apres un readdir : ", err)
+		}
+		var filesnames []string
+
+		for _, file := range filesChannels {
+			fmt.Println(file.Name())
+			filesnames = append(filesnames, uploads+file.Name())
 		}
 
-		if len(fileHeaders) > 1 {
-			ActualChannel.Chat = append(ActualChannel.Chat, "[📎 Vous avez envoyé des fichiers 📎]")
-		} else {
-			ActualChannel.Chat = append(ActualChannel.Chat, "[📎 Vous avez envoyé un fichier ("+fileHeaders[0].Filename+") 📎]")
+		fmt.Println("filenames", filesnames)
+		utils.ChannelTree = src.CreateTree(filesnames)
+		src.InitArbreMap(true, ActualChannelName)
+
+		netAddr, err := net.ResolveUDPAddr("udp", src.GetPeerAdresses(utils.Username)[0])
+		if err == nil {
+			src.SendDataChannel(utils.ConnCommu, ActualChannelName, utils.ChannelTree, isCreator, utils.PrivateKey, netAddr)
 		}
+
+		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte("[📎 "+utils.Username+" sent a file ("+fileHeaders[0].Filename+")📎]"), isCreator, utils.PrivateKey)
 
 	} else if r.FormValue("quit") != "" {
 		fmt.Println("(actionchannel) Quitter le channel")

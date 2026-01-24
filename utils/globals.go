@@ -39,8 +39,9 @@ const (
 	ChannelCreation      = 8
 	ChannelMessage       = 9
 	ChannelFile          = 10
-	ChannelMembers       = 11
-	ChannelLeave         = 12
+	DownloadFinished     = 11
+	ChannelMembers       = 12
+	ChannelLeave         = 13
 )
 
 type Node struct {
@@ -132,6 +133,7 @@ var Server *Peer = nil
 var AddrServeur net.Addr = nil
 var Username string
 var Root *Node = nil
+var ChannelTree *Node = nil
 
 var OkIntermediary bool = false
 var OkMessage bool = false
@@ -142,6 +144,8 @@ var MuPeerC sync.Mutex
 var PeersConnected map[string]*Peer = make(map[string]*Peer)
 var NameAddrConnect map[string]string = make(map[string]string)
 var Channels []*Channel = nil
+var FollowUpDownload map[string]int = make(map[string]int)
+var DownloadFollowCount map[string]map[string]bool = make(map[string]map[string]bool)
 
 var ChListenToWriteHandlerRequest chan *Datagramme = make(chan *Datagramme, 1000)
 

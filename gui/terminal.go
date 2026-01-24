@@ -153,67 +153,6 @@ func GuiTerminal() {
 
 }
 
-func GetEntries2(entries map[string]([]byte), node *utils.Node) {
-	switch node.Type {
-	case utils.DIRECTORY:
-		src.GetNameEntry(node.Content, entries)
-	case utils.BIGDIRECTORY:
-		for _, item := range node.Childrens {
-			src.GetNameEntry(item.Content, entries)
-		}
-	}
-
-}
-
-func GetEntries(dataReply []byte, entries map[string]([]byte), peer *utils.Peer, root *utils.Node) {
-	if utils.DebugAll {
-		fmt.Println("datagram", len(dataReply))
-		fmt.Println("value", len(dataReply[40:]))
-	}
-
-	switch dataReply[39] {
-	case utils.DIRECTORY:
-		if utils.DebugAll {
-			fmt.Println("AJOUTER DANS LE MAP")
-		}
-		src.GetNameEntry(dataReply[40:], entries)
-	case utils.BIGDIRECTORY:
-
-		root.Childrens = make([]*utils.Node, (len(dataReply)-40)/32)
-
-		j := 0
-
-		for i := 40; i < len(dataReply); i += 32 {
-			if utils.DebugAll {
-				fmt.Println("start ", i, "end", i+32)
-			}
-			rp, ok := src.SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), dataReply[i:i+32], peer.Key)
-			if utils.DebugAll {
-				fmt.Println("apres SendDatum")
-			}
-			if ok == -1 {
-				return
-			}
-			if rp[4] == utils.DataReply {
-
-				newnode := &utils.Node{
-					Type:    utils.TypeNode(rp[39]),
-					Content: rp[40:],
-				}
-				root.Childrens[j] = newnode
-				j++
-				GetEntries(rp, entries, peer, newnode)
-			}
-
-		}
-
-	default:
-		log.Println("not dir nor BigDir")
-
-	}
-
-}
-
 func GetFile(dataReply []byte, peer *utils.Peer) *utils.Node {
 	if dataReply[39] == utils.CHUNK {
 		return &utils.Node{
@@ -291,7 +230,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 
 	entries := make(map[string]([]byte))
 
-	GetEntries(tmp, entries, peer, root)
+	src.GetEntries(tmp, entries, peer, root)
 
 	parentNode := root
 	var pentryname string
@@ -320,7 +259,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				entries = make(map[string]([]byte))
 				parentNode, ok = getParentOfNode(root, parentNode)
 				if ok {
-					GetEntries2(entries, parentNode)
+					src.GetEntries2(entries, parentNode)
 				}
 			} else {
 				fmt.Println("entryname not valid")
@@ -339,7 +278,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				} else {
 					entries = make(map[string]([]byte))
 					parentNode = newnode
-					GetEntries2(entries, parentNode)
+					src.GetEntries2(entries, parentNode)
 				}
 			} else {
 
@@ -367,7 +306,7 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 					}
 					parentNode.Childrens = append(parentNode.Childrens, newNode)
 					fmt.Println("addNode ", entryname, "to ", pentryname)
-					GetEntries(tmp, entries, peer, newNode)
+					src.GetEntries(tmp, entries, peer, newNode)
 					parentNode = newNode
 					pentryname = entryname
 
