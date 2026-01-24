@@ -806,7 +806,6 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMembers : donc +size(channelMembers) peer dans le channel")
 		}
 
-		// Action de l'owner toujours
 		tmp := strings.Split(string(body), "\n")
 		nameChannel := tmp[0]
 
@@ -815,13 +814,19 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		var channelMembers []net.Addr = nil
 		for _, item := range tmp[1:] {
 			item = strings.TrimSpace(item)
-			if item == "" {
+			if len(item) == 0 {
 				continue
 			}
-			fmt.Printf("RAW MEMBER STRING = [%q]\n", item)
+			addrStr := string(item)
+			fmt.Printf("RAW MEMBER STRING = [%q]\n", addrStr)
 
-			addr, _ := net.ResolveUDPAddr("udp", item)
+			addr, _ := net.ResolveUDPAddr("udp", addrStr)
 			channelMembers = append(channelMembers, addr)
+			for _, addrPeer := range GetPeerAdresses(utils.Username) {
+				if addrPeer == addrStr {
+					fmt.Println("JE SUIS UN NOUVEAU MEMBER")
+				}
+			}
 		}
 
 		AddPeerIntoChannel(nameChannel, channelMembers)

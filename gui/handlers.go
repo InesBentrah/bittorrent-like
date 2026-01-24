@@ -496,8 +496,8 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		for _, peer := range selectedPeers {
 			fmt.Println("peer name : ", peer.Name)
 			selectedPeersAddr = append(selectedPeersAddr, peer.Adresse)
-			msgLeave := fmt.Sprintf("%s a été ajouté au channel", html.EscapeString(peer.Name))
-			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte(msgLeave), true, utils.PrivateKey)
+			msgInvitation := fmt.Sprintf("%s a été ajouté au channel", html.EscapeString(peer.Name))
+			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte(msgInvitation), true, utils.PrivateKey)
 		}
 		fmt.Println("Nbr of peer added : ", len(selectedPeersAddr))
 
@@ -562,7 +562,10 @@ func createOrJoinChannel(w http.ResponseWriter, r *http.Request) {
 	} else if r.FormValue("enter-channel") != "" && ActualChannelName != "" {
 
 		ActualChannel = src.FindChannelByName(ActualChannelName)
-		tmp := src.PeerIsInChannel(ActualChannel.Name, src.GetPeerAdresses(utils.Username))
+		if ActualChannel == nil {
+			fmt.Println("oh wow...")
+		}
+		tmp := src.PeerIsInChannel(ActualChannelName, src.GetPeerAdresses(utils.Username))
 		isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
 
 		fmt.Println("isCreator : ", isCreator)
