@@ -302,7 +302,8 @@ func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecd
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)+len(channelName)+1))
 		copy(msg[7:], channelName+"\n")
-		copy(msg[7+len(channelName)+1:], msgBytes)
+		msg[7+len(channelName)+1] = uint8(1)
+		copy(msg[7+len(channelName)+2:], msgBytes)
 	} else {
 		msg = make([]byte, 7+len(chatmsg)+len(channelName)+1)
 		binary.BigEndian.PutUint32(msg[0:4], id)
@@ -311,7 +312,8 @@ func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecd
 
 		binary.BigEndian.PutUint16(msg[5:7], uint16(len(chatmsg)+len(channelName)+1))
 		copy(msg[7:], channelName+"\n")
-		copy(msg[7+len(channelName)+1:], chatmsg)
+		msg[7+len(channelName)+1] = uint8(0)
+		copy(msg[7+len(channelName)+2:], chatmsg)
 	}
 	return SignMessage(msg, privateKey)
 }

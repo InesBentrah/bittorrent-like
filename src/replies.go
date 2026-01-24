@@ -620,12 +620,18 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			return -1
 		}
 		nameChannel := tmp[0]
-		msgRecv := tmp[1]
+
+		if len(tmp[1]) < 1 {
+			fmt.Println("Pas de message channel")
+			return -1
+		}
+		isEncrypted := tmp[1][0] == 1
+		msgRecv := tmp[1][1:]
 
 		channel := FindChannelByName(nameChannel)
 		fmt.Println("channelName :", channel.Name)
 
-		if peerSender.CryptoKey != nil {
+		if isEncrypted && peerSender.CryptoKey != nil {
 			msgRecv = string(utils.Decryption([]byte(msgRecv), peerSender.CryptoKey))
 		}
 
