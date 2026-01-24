@@ -423,7 +423,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	if len(fileHeaders) > 0 {
 		fmt.Println("(actionchannel)Envoyer d'un fichier")
-		uploads := "./upload-channel"
+		uploads := "./upload-channel/"
 		os.MkdirAll(uploads, 0755)
 
 		fileHeaders := r.MultipartForm.File["files"]

@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// une liste de peer disponible  à la connection
+
+var ListPeerAvailable map[string]*utils.Peer = make(map[string]*utils.Peer)
+
 func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateKey *ecdsa.PrivateKey) int {
 	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** HandleRequest ***")
@@ -267,6 +271,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 
 	length := binary.BigEndian.Uint16(data[5:7])
 	if length != 32 {
+		log.Println("length recu ", length)
 		SendErrorReply(conn, senderAddr, id, "bad length")
 		return -1
 	}
@@ -368,13 +373,17 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		fmt.Println("*** SendNatTraversal ***")
 	}
 
-	SendPingReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]))
-
 	// envoye de la requete à B
 	length := binary.BigEndian.Uint16(data[5:7])
 
 	if len(data) != 7+int(length)+64 || (length != 6 && length != 18) {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
+		return nil
+	}
+	peer, _ := utils.GetPeer(senderAddr.String())
+
+	if !utils.VerifySignature(data[7+length:], peer.Key, data[:7+length]) {
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad signature")
 		return nil
 	}
 
@@ -389,17 +398,29 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		peerAddr := fmt.Sprintf("%s:%s", ipv4.String(), peerAddrPortStr)
 		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
 
+		_, connected := utils.GetPeer(peerAddr)
+		if !connected {
+			SendNatTraversalRequest(conn, peerAddrUDP, privateKey)
+			if !handshake2(conn, peerAddrUDP, privateKey) {
+				SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), " can't connect with "+peerAddrUDP.String())
+				return nil
+			}
+
+		}
+
 		getRequest := func() []byte {
 			id := utils.GenereNewID()
 			natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To4() != nil), ipv4.String(), uint16(peerAddrUDP.Port))
-			return natTraversal
+			return utils.SignMessage(natTraversal, privateKey)
 		}
 
 		okreply := func(codeReply uint8) bool {
 			return codeReply == 128
 		}
 
-		res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, getRequest)
+		peer, _ := utils.GetPeer(peerAddrUDP.String())
+
+		res, _ := SendRequest(conn, peerAddrUDP, peer.Key, okreply, getRequest)
 
 		return res
 
@@ -413,17 +434,28 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		peerAddr := fmt.Sprintf("[%s]:%s", ipv6.String(), peerAddrPortStr)
 		peerAddrUDP, _ := net.ResolveUDPAddr("udp", peerAddr)
 
+		_, connected := utils.GetPeer(peerAddr)
+		// send natravesalrq au serveur
+		if !connected {
+			SendNatTraversalRequest(conn, peerAddrUDP, privateKey)
+			if !handshake2(conn, peerAddrUDP, privateKey) {
+				SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), " can't connect with "+peerAddrUDP.String())
+				return nil
+			}
+		}
+
 		getRequest := func() []byte {
 			id := utils.GenereNewID()
 			natTraversal := utils.GetNatTraversal(binary.BigEndian.Uint32(id), true, (peerAddrUDP.IP.To16() != nil), ipv6.String(), uint16(peerAddrUDP.Port))
-			return natTraversal
+			return utils.SignMessage(natTraversal, privateKey)
 		}
 
 		okreply := func(codeReply uint8) bool {
 			return codeReply == 128
 		}
+		peer, _ := utils.GetPeer(peerAddrUDP.String())
 
-		res, _ := SendRequest(conn, peerAddrUDP, utils.FindPeer(peerAddr).Key, okreply, getRequest)
+		res, _ := SendRequest(conn, peerAddrUDP, peer.Key, okreply, getRequest)
 
 		return res
 
@@ -431,6 +463,111 @@ func SendNatTraversalIntermediary(conn *net.UDPConn, senderAddr net.Addr, data [
 		return nil
 	}
 
+}
+
+func handshake2(conn *net.UDPConn, peerAddrUDP *net.UDPAddr, privateKey *ecdsa.PrivateKey) bool {
+	RTT := utils.RTTi
+	for {
+		id := utils.GenereNewID()
+		request := utils.GetHello(binary.BigEndian.Uint32(id), false, utils.Username, privateKey)
+		key := fmt.Sprintf("%d:%s", binary.BigEndian.Uint32(id), peerAddrUDP.String())
+		ChanRp := make(chan *utils.Datagramme)
+		utils.MuFS.Lock()
+		utils.FenetreSendedGlobal[key] = ChanRp
+		utils.MuFS.Unlock()
+
+		//l'envoi
+		n, err := conn.WriteTo(request, peerAddrUDP)
+		if err != nil {
+			log.Println(err)
+			return false
+		}
+		if utils.DebugAll {
+			log.Println("send", n, "octets")
+		}
+		select {
+		case rp := <-ChanRp:
+			buffer := rp.Data
+			length := binary.BigEndian.Uint16(buffer[5:7])
+
+			if utils.DebugAll {
+				muCount.Lock()
+				countSendRequest--
+				count := countSendRequest
+				muCount.Unlock()
+				log.Println("apres rp , count:", count)
+			}
+
+			fmt.Println("==>> Reception d'un HelloReply")
+			// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
+
+			if len(buffer) != (7+int(length)+64) || length <= 4 {
+				return false
+			}
+			signature := buffer[7+length:]
+
+			sendername := buffer[7+4 : 7+length]
+
+			key := GetCryptographickeys(string(sendername))
+			if key == nil {
+				fmt.Println("key nil", key)
+				log.Println("Can't have key of Server")
+				return false
+			}
+
+			destPublicKey := utils.ParsePublicKey(key)
+
+			// Si la signature différent ignorée le message
+			if !(utils.VerifySignature(signature, destPublicKey, buffer[:7+length])) {
+				return false
+			}
+
+			extensions := binary.BigEndian.Uint32(buffer[7:11])
+			intermediary, crypto, message, channel := utils.GetExtensionsAutorized(uint32(extensions))
+
+			newPeer :=
+				&utils.Peer{
+					Name:         string(sendername),
+					Key:          destPublicKey,
+					Adresse:      peerAddrUDP,
+					Intermediary: intermediary,
+					OkCrypto:     crypto,
+					OkMessage:    message,
+					OkChannel:    channel,
+					CryptoKey:    nil,
+					ExpireTime:   time.Now().Add(5 * time.Minute),
+					Slidingw: &utils.SlidingW{
+						FenetreSended: make(map[string]chan *utils.Reply),
+						BufferToSend:  make(chan *utils.RequestS, 5000),
+						BufferReceive: make(chan *utils.Datagramme, 5000),
+					},
+				}
+			utils.AddPeerConnected(newPeer)
+			go ThreadWrite(conn, newPeer)
+			go KeepAlive(conn, newPeer.Adresse.String())
+			return true
+
+		case <-time.After(time.Duration(RTT) * time.Second):
+			if RTT >= utils.RTTseuil {
+				log.Println("Reach RTT seuil retransmission failed")
+				if utils.DebugAll {
+					muCount.Lock()
+					countSendRequest--
+					count := countSendRequest
+					muCount.Unlock()
+					log.Println("apres rp , count:", count)
+				}
+
+				return false
+
+			} else {
+				RTT = RTT * 2
+				continue
+
+			}
+
+		}
+	}
 }
 
 func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr net.Addr) {
@@ -448,6 +585,13 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr
 
 	if len(data) != 7+int(length)+64 || (length != 6 && length != 18) {
 		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad length")
+		return
+	}
+
+	peer, _ := utils.GetPeer(senderAddr.String())
+	if !utils.VerifySignature(data[7+length:], peer.Key, data[:7+length]) {
+		SendErrorReply(conn, senderAddr, binary.BigEndian.Uint32(data[0:4]), "bad signature")
+		return
 	}
 
 	// ipv4
@@ -473,7 +617,6 @@ func SendNatTraversalReply(conn *net.UDPConn, id uint32, data []byte, senderAddr
 		peerAddr := fmt.Sprintf("[%s]:%s", ipv6.String(), peerAddrPortStr)
 		SendPingReply(conn, senderAddr, id)
 		SendPingRequest(conn, peerAddr)
-
 	}
 
 }
