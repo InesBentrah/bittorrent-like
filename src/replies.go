@@ -544,7 +544,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 	}
 
 	length := binary.BigEndian.Uint16(data[5:7])
-	body := string(data[7 : 7+length])
+	body := data[7:]
 
 	peerSender := utils.FindPeer(destAddr.String())
 	if utils.DebugAll {
@@ -556,7 +556,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		if utils.DebugAll {
 			fmt.Println("ChannelCreation : donc ajout dans notre liste")
 		}
-		nameChannel := body[:length]
+		nameChannel := string(body[:length])
 
 		newChannel := &utils.Channel{
 			Name:    nameChannel,
@@ -573,7 +573,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		}
 
 		// Action de l'owner toujours
-		tmp := strings.Split(body, "\n")
+		tmp := strings.Split(string(body), "\n")
 		nameChannel := tmp[0]
 
 		fmt.Println("nameChannel : ", string(nameChannel))
@@ -598,7 +598,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		}
 		// Donc reception par le proprio qui doit refaire un channelMembers
 		// donc on le supprime de notre liste et on renvoie la liste des membres sans cette personne
-		nameChannel := body[:length]
+		nameChannel := string(body[:length])
 
 		RemovePeerFromChannel(nameChannel, destAddr)
 		channel := FindChannelByName(nameChannel)
@@ -612,7 +612,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMessage")
 		}
 
-		tmp := strings.Split(body, "\n")
+		tmp := strings.Split(string(body), "\n")
 
 		if len(tmp) < 2 {
 			fmt.Println("Echec lors de la recuperation du texte du message")
@@ -625,7 +625,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("Pas de message channel")
 			return -1
 		}
-		msgRecv := tmp[1][1:]
+		msgRecv := tmp[1]
 		fmt.Println("len(msgRecv) : ", len(msgRecv))
 		fmt.Println("(replyChannel) msgRecv avant decryption : ", msgRecv)
 
@@ -633,7 +633,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		fmt.Println("channelName :", channel.Name)
 
 		if peerSender.CryptoKey != nil {
-			msgRecv = string(utils.Decryption([]byte(msgRecv), peerSender.CryptoKey))
+			msgRecv = string(utils.Decryption([]byte(msgRecv), peerSender.CryptoKey)[:len(msgRecv)-64])
 		}
 
 		fmt.Println("(ReplyChannel) msgRecv apres decryption : ", msgRecv)
@@ -652,7 +652,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		if utils.DebugAll {
 			fmt.Println("ChannelFile")
 		}
-		tmp := strings.Split(body, "\n")
+		tmp := strings.Split(string(body), "\n")
 
 		nameChannel := tmp[0]
 		hash := []byte(tmp[1])
@@ -675,7 +675,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 		}
 	case utils.DownloadFinished:
 		fmt.Println("Reception d'un download finished")
-		tmp := strings.Split(body, "\n")
+		tmp := strings.Split(string(body), "\n")
 
 		hash := tmp[1]
 		if utils.DebugAll {
