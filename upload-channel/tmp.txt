@@ -1,0 +1,41 @@
+Interaction channel (on recoit un type de requet channel) !!!
+*** ChannelReply ***
+nameChannel :  d
+ChannelCreation : donc ajout dans notre liste
+2026/01/22 22:55:37 nombre octets receive 94 from  176.144.240.21:58390
+2026/01/22 22:55:37 ThreadListener type msg  11 id 1348548431
+2026/01/22 22:55:37 ThreadListener content  [100 10 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 20 51 210 153 35 73 55 155 45 238 180 163 61 226 246 250 56 105 246 91 249 45 239 198 233 45 219 172 102 42 218 135 180 26 31 228 17 216 6 5 112 132 184 158 234 188 234 26 62 128 110 119 213 126 221 238 171 185 209 102 197 73 187 24]
+Interaction channel (on recoit un type de requet channel) !!!
+*** ChannelReply ***
+nameChannel :  d
+ChannelMembers : donc +size(channelMembers) peer dans le channel
+*** choosePersonToExchange ***
+Est ce que channel ?
+OKKKK, YA DES CHANNELS
+*** createOrJoinChannel ***
+isCreator :  false
+tmp (indice de placement dans le channel d) :  -1
+pas dans le channel
+*** choosePersonToExchange ***
+Est ce que channel ?
+OKKKK, YA DES CHANNELS
+request send  [233 153 99 104 0 0 0] typemsg 0
+2026/01/22 22:55:52 SEND chchannel=0xc0002e61c0
+2026/01/22 22:55:52 Total rq receive  2
+len rq avant envoi  7 typmsg 0
+2026/01/22 22:55:52 WRITE  7 octets
+2026/01/22 22:55:52 encore le stop? encore attends reply ? true
+2026/01/22 22:55:52 nombre octets receive 7 from  81.194.30.229:8443
+2026/01/22 22:55:52 ThreadListener type msg  128 id 3919143784
+2026/01/22 22:55:52 ThreadListener content  []
+reply receive type 128
+*** createOrJoinChannel ***
+isCreator :  false
+tmp (indice de placement dans le channel d) :  -1
+pas dans le channel
+*** choosePersonToExchange ***
+Est ce que channel ?
+OKKKK, YA DES CHANNELS
+2026/01/22 22:57:24 nombre octets receive 7 from  176.144.240.21:58390
+2026/01/22 22:57:24 ThreadListener type msg  0 id 1348548433
+2026/01/22 22:57:24 ThreadListener content  []

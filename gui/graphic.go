@@ -329,7 +329,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 		<form action="/channel-handler" method="post" enctype="multipart/form-data">
 			<input type="text" name="message" placeholder="Enter your message">
 			<br>
-			<input type="file" id="files" name="files">
+			<input type="file" id="files" name="files" disabled>
 			<input type="submit" value="Send">
 		</form>
 		`
