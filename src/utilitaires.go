@@ -97,10 +97,23 @@ func DownloadAll(hash []byte, path string, nameComm string, peer *utils.Peer) st
 	fmt.Println("*** downloadAll ***")
 	fmt.Print("path : ", path)
 
-	data, l := SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
-	if l <= 40 && data[39] == utils.NoDataReply {
-		fmt.Println("Failure while asking data")
-		return ""
+	fmt.Println("(downloadAll) hash demandé : ", hash)
+	var data []byte
+	var l int
+	if nameComm != peer.Name {
+		data, l = SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
+		if l <= 40 && data[39] == utils.NoDataReply {
+			fmt.Println("Failure while asking data")
+			return ""
+		}
+	} else {
+		addr, _ := net.ResolveUDPAddr("udp", peer.Adresse.String())
+
+		data, l = SendDataChannel(utils.ConnCommu, nameComm, hash, false, addr)
+		if l <= 40 && data[39] == utils.NoDataReply {
+			fmt.Println("Failure while asking data")
+			return ""
+		}
 	}
 
 	switch data[39] {

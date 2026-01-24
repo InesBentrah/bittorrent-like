@@ -39,6 +39,7 @@ const (
 	ChannelCreation      = 8
 	ChannelMessage       = 9
 	ChannelFile          = 10
+	ChannelFileReply     = 135
 	DownloadFinished     = 11
 	ChannelMembers       = 12
 	ChannelLeave         = 13
@@ -133,7 +134,7 @@ var Server *Peer = nil
 var AddrServeur net.Addr = nil
 var Username string
 var Root *Node = nil
-var ChannelTree *Node = nil
+var ChannelTree map[string]*Node = make(map[string]*Node)
 
 var OkIntermediary bool = false
 var OkMessage bool = false
@@ -156,9 +157,9 @@ var FenetreSendedGlobal map[string]chan *Datagramme = make(map[string]chan *Data
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
 const DebugTree = false
-const DebugExecution = false
+const DebugExecution = true
 const DebugPeers = false
-const DebugChannels = false
+const DebugChannels = true
 const DebugAll = false
 const DebugData = false
 const DebugThread = false

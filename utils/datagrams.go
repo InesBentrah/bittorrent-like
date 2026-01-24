@@ -321,12 +321,11 @@ func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecd
 	return SignMessage(msg, privateKey)
 }
 
-func GetChannelFile(id uint32, node *Node, channelName string, key *ecdh.PublicKey) []byte {
+func GetChannelFile(id uint32, reply bool, hash []byte, channelName string, key *ecdh.PublicKey) []byte {
 	var body []byte
 	var msg []byte
 
-	body = append(GetHashOfNode(*node), uint8(node.Type))
-	body = append(body, node.Content...)
+	body = hash
 
 	lValue := len(body)
 
@@ -336,7 +335,11 @@ func GetChannelFile(id uint32, node *Node, channelName string, key *ecdh.PublicK
 
 	msg = make([]byte, 7+len(body))
 	binary.BigEndian.PutUint32(msg[0:4], id)
-	msg[4] = uint8(ChannelFile)
+	if reply {
+		msg[4] = uint8(ChannelFileReply)
+	} else {
+		msg[4] = uint8(ChannelFile)
+	}
 	binary.BigEndian.PutUint16(msg[5:7], uint16(lValue+len(channelName)+1))
 	copy(msg[7:], (channelName + "\n"))
 	copy(msg[7+len(channelName)+1:], body)

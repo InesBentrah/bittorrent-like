@@ -129,9 +129,6 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ActualPeer = nil
-	ActualPeerName = ""
-
 	fmt.Println("*** choosePersonToExchange ***")
 	if r.Method != "HEAD" && r.Method != "GET" && r.Method != "POST" {
 		http.Error(w, "(choose personne to exchange) not allowed method", http.StatusMethodNotAllowed)
@@ -140,7 +137,8 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 
 	msgPeer := ""
 	if ErrorHandShake {
-		msgPeer = fmt.Sprintf(`<div class="err"><p>Error during handshake with %s</p></div><br>`, ActualPeerName)
+		msgPeer = fmt.Sprintf(`<div class="err"><p>Error during handshake with %s</p></div><br>`, html.EscapeString(ActualPeerName))
+		ErrorHandShake = false
 	}
 
 	peers := src.GetPeersList()
@@ -148,7 +146,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 	optionsPeers := ""
 	for _, item := range peers {
 		if item != "" && item != utils.Username {
-			optionsPeers = optionsPeers + "<option value=\"" + item + "\">" + item + "</option>"
+			optionsPeers = optionsPeers + "<option value=\"" + item + "\">" + html.EscapeString(item) + "</option>"
 		}
 	}
 
@@ -166,7 +164,7 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 		optionsChannels := ""
 		for _, channel := range utils.Channels {
 			if channel.Name != "" {
-				optionsChannels = optionsChannels + "<option value=\"" + channel.Name + "\">" + channel.Name + "</option>"
+				optionsChannels = optionsChannels + "<option value=\"" + html.EscapeString(channel.Name) + "\">" + html.EscapeString(channel.Name) + "</option>"
 			}
 		}
 
@@ -264,7 +262,7 @@ func communicationPeer(w http.ResponseWriter, r *http.Request) {
 					</form>
 				</div>
 			`
-		chat = fmt.Sprintf(chat, ActualPeer.Name, tmp)
+		chat = fmt.Sprintf(chat, html.EscapeString(ActualPeer.Name), tmp)
 	}
 
 	// Le rafraichissement de la page se fera chaque 15 secondes
@@ -333,7 +331,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 			<input type="submit" value="Send">
 		</form>
 		`
-	chat = fmt.Sprintf(chat, ActualChannel.Name, tmp)
+	chat = fmt.Sprintf(chat, html.EscapeString(ActualChannel.Name), tmp)
 
 	addPeers := `<ul class="add-peers">`
 	peersList := `<ul class="peer-list">`

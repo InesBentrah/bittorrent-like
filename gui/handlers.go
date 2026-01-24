@@ -133,10 +133,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fmt.Println("OTUT VA BIENGGGGGG")
-
 	fileHeaders := r.MultipartForm.File["files"]
-	fmt.Println("OTUT VA BIENGGGGGG x 2")
 
 	if len(fileHeaders) == 0 {
 		utils.Root = src.CreateTree([]string{})
@@ -176,8 +173,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 		original := filepath.Base(fh.Filename)
 		original = strings.ReplaceAll(original, " ", "_")
-		newName := fmt.Sprintf("%d_%s", time.Now().UnixNano(), original)
-		dstPath := filepath.Join(uploadDir, newName)
+		dstPath := filepath.Join(uploadDir, original)
 
 		dst, err := os.Create(dstPath)
 		if err != nil {
@@ -302,7 +298,7 @@ func communicationSetting() (string, string) {
 
 	for name := range Entries {
 		s := `<label class="item"><input type="radio" name="filename" value="%s"><span class="indent">%s</span></label>`
-		tree += fmt.Sprintf(s+"<br><br>", name, name)
+		tree += fmt.Sprintf(s+"<br><br>", name, html.EscapeString(name))
 	}
 
 	chat := ""
@@ -423,7 +419,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	if len(fileHeaders) > 0 {
 		fmt.Println("(actionchannel)Envoyer d'un fichier")
-		uploads := "./upload-channel"
+		uploads := "./upload-channel/"
 		os.MkdirAll(uploads, 0755)
 
 		fileHeaders := r.MultipartForm.File["files"]
@@ -461,12 +457,14 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		fmt.Println("filenames", filesnames)
-		utils.ChannelTree = src.CreateTree(filesnames)
+		node := src.CreateTree(filesnames)
+		hashNode := utils.GetHashOfNode(*node)
+		utils.ChannelTree[string(hashNode)] = node
 		src.InitArbreMap(true, ActualChannelName)
 
 		netAddr, err := net.ResolveUDPAddr("udp", src.GetPeerAdresses(utils.Username)[0])
 		if err == nil {
-			src.SendDataChannel(utils.ConnCommu, ActualChannelName, utils.ChannelTree, isCreator, utils.PrivateKey, netAddr)
+			src.SendDataChannel(utils.ConnCommu, ActualChannelName, hashNode, isCreator, netAddr)
 		}
 
 		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte("[📎 "+utils.Username+" sent a file ("+fileHeaders[0].Filename+")📎]"), isCreator, utils.PrivateKey)
@@ -477,7 +475,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 	} else if r.Form.Get("message") != "" {
 		fmt.Println("(actionchannel)Envoyer un message")
-		msg := append([]byte(utils.Username+" : "), []byte(html.EscapeString(r.Form.Get("message")))...)
+		msg := append([]byte(utils.Username+" : "), []byte(r.Form.Get("message"))...)
 		fmt.Println("msg : ", msg)
 		src.SendMessageChannel(utils.ConnCommu, ActualChannelName, msg, isCreator, utils.PrivateKey)
 
@@ -486,7 +484,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 
 		for _, peer := range selectedPeers {
 			src.RemovePeerFromChannel(ActualChannelName, peer.Adresse)
-			msgLeave := fmt.Sprintf("%s a été expulsé du channel", peer.Name)
+			msgLeave := fmt.Sprintf("%s a été expulsé du channel", html.EscapeString(peer.Name))
 			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte(msgLeave), true, utils.PrivateKey)
 		}
 		src.SendMembersChannel(utils.ConnCommu, ActualChannel, utils.PrivateKey)
@@ -498,7 +496,7 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 		for _, peer := range selectedPeers {
 			fmt.Println("peer name : ", peer.Name)
 			selectedPeersAddr = append(selectedPeersAddr, peer.Adresse)
-			msgLeave := fmt.Sprintf("%s a été ajouté au channel", peer.Name)
+			msgLeave := fmt.Sprintf("%s a été ajouté au channel", html.EscapeString(peer.Name))
 			src.SendMessageChannel(utils.ConnCommu, ActualChannelName, []byte(msgLeave), true, utils.PrivateKey)
 		}
 		fmt.Println("Nbr of peer added : ", len(selectedPeersAddr))

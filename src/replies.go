@@ -55,7 +55,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			} else {
 				bufferNotEncrypted = data
 			}
-			return SendDatumReply(conn, senderAddr, id, bufferNotEncrypted, false, "", privateKey)
+			return SendDatumReply(conn, senderAddr, id, bufferNotEncrypted, privateKey)
 		}
 
 	case utils.NatTraversalRequest:
@@ -101,7 +101,7 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 			return SendChatMsgReply(conn, senderAddr, id, data)
 		}
 
-	case utils.ChannelCreation, utils.ChannelMembers, utils.ChannelLeave, utils.ChannelMessage, utils.ChannelFile, utils.DownloadFinished:
+	case utils.ChannelCreation, utils.ChannelMembers, utils.ChannelLeave, utils.ChannelMessage:
 		if !utils.OkChannel {
 			return SendErrorReply(conn, senderAddr, id, "I never wanted to interact with the channel part !")
 		}
@@ -112,7 +112,24 @@ func HandleRequest(conn *net.UDPConn, senderAddr net.Addr, data []byte, privateK
 		} else {
 			return SendChannelReply(conn, id, data, senderAddr, privateKey)
 		}
-
+	case utils.ChannelFile:
+		if !utils.OkChannel {
+			return SendErrorReply(conn, senderAddr, id, "I never wanted to interact with the channel part !")
+		}
+		if !okConnect {
+			return SendErrorReply(conn, senderAddr, id, "send helloReuqest first")
+		} else {
+			return SendDataChannelReply(conn, id, data, senderAddr, privateKey)
+		}
+	case utils.DownloadFinished:
+		if !utils.OkChannel {
+			return SendErrorReply(conn, senderAddr, id, "I never wanted to interact with the channel part !")
+		}
+		if !okConnect {
+			return SendErrorReply(conn, senderAddr, id, "send helloReuqest first")
+		} else {
+			return SendDownloadFinishedReply(conn, id, data, senderAddr, privateKey)
+		}
 	default:
 		SendErrorReply(conn, senderAddr, id, "Message type unknown")
 		return int(typemsg)
@@ -252,7 +269,7 @@ func SendRootReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, privateKey
 	return n
 }
 
-func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte, channel bool, name string, privateKey *ecdsa.PrivateKey) int {
+func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []byte, privateKey *ecdsa.PrivateKey) int {
 	if utils.DebugAll || utils.DebugExecution {
 		fmt.Println("*** SendDatumReply ***")
 	}
@@ -275,7 +292,7 @@ func SendDatumReply(conn *net.UDPConn, senderAddr net.Addr, id uint32, data []by
 		fmt.Println("Hash demandé : ", data[7:39])
 	}
 
-	content := SearchHashFromMap(channel, name, data[7:39])
+	content := SearchHashFromMap(false, "", data[7:39])
 
 	if content == nil {
 		DatumReply = utils.SignMessage(utils.GetDatum2(binary.BigEndian.Uint32(data[0:4]), true, false, content, nil, peer.CryptoKey), privateKey)
@@ -515,27 +532,99 @@ func SendSecretReply(conn *net.UDPConn, senderAddr net.Addr, data []byte, id uin
 	return n
 }
 
-func SendDownloadFinished(conn *net.UDPConn, destAddr net.Addr, channelName string, hash []byte, privateKey *ecdsa.PrivateKey) {
+func SendDownloadFinishedReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
 	if utils.DebugAll || utils.DebugExecution {
-		fmt.Println("*** SendDownloadFinished ***")
+		fmt.Println("*** DownloadFinishedReply ***")
 	}
 
-	id := utils.GenereNewID()
-	downloadFinished := utils.GetDownloadFinished(binary.BigEndian.Uint32(id), channelName, hash)
-	downloadFinished = utils.SignMessage(downloadFinished, privateKey)
+	body := data[7:]
+	tmp := strings.Split(string(body), "\n")
 
-	okreply := func(codeReply uint8) bool {
-		return codeReply == 128
+	hash := tmp[1]
+	if utils.DebugAll {
+		fmt.Println("hash : ", hash)
 	}
 
-	peer, _ := utils.GetPeer(destAddr.String())
-
-	peerAddrUDP, _ := net.ResolveUDPAddr("udp", destAddr.String())
-	getRequest := func() []byte {
-		return downloadFinished
+	peer := utils.FindPeer(destAddr.String())
+	if utils.DownloadFollowCount[hash] == nil {
+		utils.DownloadFollowCount[hash] = make(map[string]bool)
 	}
 
-	SendRequest(conn, peerAddrUDP, peer.Key, okreply, getRequest)
+	if utils.DownloadFollowCount[hash][peer.Name] {
+		return 0
+	}
+
+	utils.DownloadFollowCount[hash][peer.Name] = true
+	if utils.FollowUpDownload[hash] > 0 {
+		utils.FollowUpDownload[hash]--
+	}
+
+	if utils.FollowUpDownload[hash] == 0 {
+		// On peut supprimer le fichier du dossier upload-channel
+		// On obtient le nom du fichier avec GetNameEntry
+
+		entries := make(map[string]([]byte))
+		GetEntries2(entries, utils.ChannelTree[hash])
+		fileName := ""
+		for name, _ := range entries {
+			// Normalement, c'est qu'une entries mais vu que map, besoin de faire cette boucle
+			fileName = string(entries[name])
+		}
+
+		path := "./upload-channel/" + fileName
+		err := os.Remove(path)
+		if err != nil {
+			fmt.Println("Erreur lors de la suppression du fichier : ", err)
+		}
+
+		// On nettoie quand même les structures map
+		delete(utils.ChannelTree, hash)
+		delete(utils.DownloadFollowCount, hash)
+		delete(utils.FollowUpDownload, hash)
+	}
+
+	SendPingReply(conn, destAddr, id)
+	return 0
+}
+
+func SendDataChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
+	if utils.DebugAll || utils.DebugExecution {
+		fmt.Println("*** DataChannelReply ***")
+	}
+	body := data[7:]
+
+	tmp := strings.Split(string(body), "\n")
+
+	nameChannel := tmp[0]
+	hash := []byte(tmp[1])
+
+	peerSender := utils.FindPeer(destAddr.String())
+
+	channel := FindChannelByName(nameChannel)
+	if !ContainsSlice([]string{destAddr.String()}, channel.Creator) {
+		fmt.Println("hash demandé du fichier (premiere etape) : ", hash)
+
+		DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
+		SendDownloadFinished(utils.ConnCommu, peerSender.Adresse, nameChannel, hash, privateKey)
+
+	} else {
+		// Nous sommes le creator du channel !!
+		path := DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
+		SendDownloadFinished(utils.ConnCommu, peerSender.Adresse, nameChannel, hash, privateKey)
+
+		// construction de l'arbre channeltree qui sera supprimer quand on aura reçu le bon nombre de finisheddownloading
+		node := CreateTree([]string{path})
+		hashNode := utils.GetHashOfNode(*node)
+
+		utils.ChannelTree[string(hashNode)] = node
+		InitArbreMap(true, channel.Name)
+
+		addr, _ := net.ResolveUDPAddr("udp", peerSender.Adresse.String())
+
+		SendDataChannel(utils.ConnCommu, nameChannel, hashNode, true, addr)
+	}
+
+	return 0
 }
 
 func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Addr, privateKey *ecdsa.PrivateKey) int {
@@ -614,10 +703,13 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMessage")
 		}
 
+		body = data[7 : len(data)-64]
+
 		if peerSender.CryptoKey != nil {
 			body = utils.Decryption(body, peerSender.CryptoKey)
 		}
-		body = body[7 : 7+length]
+
+		body = body[0:length]
 		tmp := strings.Split(string(body), "\n")
 
 		if len(tmp) < 2 {
@@ -648,70 +740,6 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			}
 		} else {
 			SendMessageChannel(conn, nameChannel, []byte(msgRecv), true, privateKey)
-		}
-
-	case utils.ChannelFile:
-		if utils.DebugAll {
-			fmt.Println("ChannelFile")
-		}
-		tmp := strings.Split(string(body), "\n")
-
-		nameChannel := tmp[0]
-		hash := []byte(tmp[1])
-
-		channel := FindChannelByName(nameChannel)
-		if !ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
-			DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
-			SendDownloadFinished(utils.ConnCommu, peerSender.Adresse, nameChannel, hash, privateKey)
-
-		} else {
-			path := DownloadAll(hash, "Downloads/Channels/"+nameChannel, nameChannel, peerSender)
-			SendDownloadFinished(utils.ConnCommu, peerSender.Adresse, nameChannel, hash, privateKey)
-
-			utils.ChannelTree = CreateTree([]string{path})
-			InitArbreMap(true, channel.Name)
-
-			addr, _ := net.ResolveUDPAddr("udp", peerSender.Adresse.String())
-
-			SendDataChannel(utils.ConnCommu, nameChannel, utils.ChannelTree, true, utils.PrivateKey, addr)
-		}
-	case utils.DownloadFinished:
-		fmt.Println("Reception d'un download finished")
-		tmp := strings.Split(string(body), "\n")
-
-		hash := tmp[1]
-		if utils.DebugAll {
-			fmt.Println("hash : ", hash)
-		}
-
-		peer := utils.FindPeer(destAddr.String())
-		if utils.DownloadFollowCount[hash] == nil {
-			utils.DownloadFollowCount[hash] = make(map[string]bool)
-		}
-
-		if utils.DownloadFollowCount[hash][peer.Name] {
-			return 0
-		}
-
-		utils.DownloadFollowCount[hash][peer.Name] = true
-		utils.FollowUpDownload[hash]--
-
-		if utils.FollowUpDownload[hash] == 0 {
-			// On peut supprimer le fichier du dossier upload-channel
-			// On obtient le nom du fichier avec GetNameEntry
-
-			entries := make(map[string]([]byte))
-			GetEntries2(entries, utils.ChannelTree)
-			fileName := ""
-			for name, _ := range entries {
-				fileName = string(entries[name])
-			}
-
-			path := "./upload-channel/" + fileName
-			err := os.Remove(path)
-			if err != nil {
-				fmt.Println("Erreur lors de la suppression du fichier : ", err)
-			}
 		}
 
 	default:
