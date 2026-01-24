@@ -614,10 +614,12 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("ChannelMessage")
 		}
 
+		body := data[7 : len(data)-64]
+
 		if peerSender.CryptoKey != nil {
 			body = utils.Decryption(body, peerSender.CryptoKey)
 		}
-		body = body[7 : 7+length]
+		body = body[0:length]
 		tmp := strings.Split(string(body), "\n")
 
 		if len(tmp) < 2 {
