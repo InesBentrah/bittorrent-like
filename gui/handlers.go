@@ -5,6 +5,7 @@ import (
 	"html"
 	"io"
 	"log"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"os"
@@ -397,9 +398,6 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 
 	isCreator := src.ContainsSlice(ActualChannel.Creator, src.GetPeerAdresses(utils.Username))
-	if isCreator {
-		fmt.Println("JE SUIS LE CREATEURRRR")
-	}
 
 	selectedPeers := []*utils.Peer{}
 
@@ -415,9 +413,12 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 			selectedPeers = append(selectedPeers, peer)
 		}
 	}
+	fileHeaders := []*multipart.FileHeader{}
 
 	r.ParseMultipartForm(50 << 20)
-	fileHeaders := r.MultipartForm.File["files"]
+	if r.MultipartForm != nil || r.MultipartForm.File != nil {
+		fileHeaders = r.MultipartForm.File["files"]
+	}
 
 	if len(fileHeaders) > 0 {
 		fmt.Println("(actionchannel)Envoyer d'un fichier")
