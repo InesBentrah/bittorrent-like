@@ -686,8 +686,10 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message []byte, i
 	data := []byte{}
 
 	if isCreator {
+		fmt.Println("Je suis creator donc je vais chiffrer tout ça")
 		for i := 0; i < len(channel.Peers); i += 1 {
 			peer, _ := utils.GetPeer(channel.Peers[i].String())
+			fmt.Println("Peer Name (preuve de la retrouvaille du peer) : ", peer.Name)
 			getRequest := func() []byte {
 				rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), message, channelName, peer.CryptoKey, privateKey)
 				return rq
@@ -717,6 +719,7 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message []byte, i
 			return nil
 		}
 
+		fmt.Println("Peer Name (preuve de la retrouvaille du creator) : ", creatorChannel.Name)
 		getRequest := func() []byte {
 			rq := utils.GetChannelMsg(binary.BigEndian.Uint32(id), message, channelName, creatorChannel.CryptoKey, privateKey)
 			return rq

@@ -625,15 +625,18 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 			fmt.Println("Pas de message channel")
 			return -1
 		}
-		isEncrypted := tmp[1][0] == 1
 		msgRecv := tmp[1][1:]
+		fmt.Println("len(msgRecv) : ", len(msgRecv))
+		fmt.Println("(replyChannel) msgRecv avant decryption : ", msgRecv)
 
 		channel := FindChannelByName(nameChannel)
 		fmt.Println("channelName :", channel.Name)
 
-		if isEncrypted && peerSender.CryptoKey != nil {
+		if peerSender.CryptoKey != nil {
 			msgRecv = string(utils.Decryption([]byte(msgRecv), peerSender.CryptoKey))
 		}
+
+		fmt.Println("(ReplyChannel) msgRecv apres decryption : ", msgRecv)
 
 		if ContainsSlice([]string{peerSender.Adresse.String()}, channel.Creator) {
 			if len(channel.Chat) <= 79 {
@@ -642,7 +645,6 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 				channel.Chat = append(channel.Chat[1:], msgRecv)
 			}
 		} else {
-			fmt.Println("Message décrypté : ", msgRecv)
 			SendMessageChannel(conn, nameChannel, []byte(msgRecv), true, privateKey)
 		}
 
