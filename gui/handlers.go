@@ -351,28 +351,32 @@ func communicationHandler(w http.ResponseWriter, r *http.Request) {
 
 		// C'est un datumRequest
 		CurrentHashAsked, LenCurrentHashAsked = src.SendDatumRequest(utils.ConnCommu, ActualPeer.Adresse.String(), hash, ActualPeer.Key)
-		if CurrentHashAsked[4] != utils.DataReply {
-			fmt.Println("CE N'EST PAS UNE DATAREPLY !!!!")
-			return
+		if CurrentHashAsked != nil {
+			if CurrentHashAsked[4] != utils.DataReply {
+				fmt.Println("CE N'EST PAS UNE DATAREPLY !!!!")
+				return
+			}
+
+			if CurrentHashAsked[39] == utils.CHUNK || CurrentHashAsked[39] == utils.BIG {
+				os.MkdirAll("Downloads/"+ActualPeerName+"/"+CurrentDirectory, 0755)
+				node := src.GetFile(CurrentHashAsked, ActualPeer)
+				src.NodeToFic(ActualPeerName, node, filename, true)
+
+			} else if CurrentHashAsked[39] == utils.DIRECTORY || CurrentHashAsked[39] == utils.BIGDIRECTORY {
+				HashDirectory[LenHashDirectory] = CurrentHashAsked
+				LenHashDirectory += 1
+
+				CurrentDirectory += string(filename + "/")
+				CurrentNode, _ = src.SearchFromHash(CurrentNode, CurrentHashAsked, ActualPeer)
+
+				fmt.Println("CurrentNode.Content : ", CurrentNode.Content)
+
+				Entries = make(map[string]([]byte))
+				src.GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
+			}
+
 		}
 
-		if CurrentHashAsked[39] == utils.CHUNK || CurrentHashAsked[39] == utils.BIG {
-			os.MkdirAll("Downloads/"+ActualPeerName+"/"+CurrentDirectory, 0755)
-			node := src.GetFile(CurrentHashAsked, ActualPeer)
-			src.NodeToFic(ActualPeerName, node, filename, true)
-
-		} else if CurrentHashAsked[39] == utils.DIRECTORY || CurrentHashAsked[39] == utils.BIGDIRECTORY {
-			HashDirectory[LenHashDirectory] = CurrentHashAsked
-			LenHashDirectory += 1
-
-			CurrentDirectory += string(filename + "/")
-			CurrentNode, _ = src.SearchFromHash(CurrentNode, CurrentHashAsked, ActualPeer)
-
-			fmt.Println("CurrentNode.Content : ", CurrentNode.Content)
-
-			Entries = make(map[string]([]byte))
-			src.GetEntries(CurrentHashAsked, Entries, ActualPeer, CurrentNode)
-		}
 	}
 	http.Redirect(w, r, "/communication", http.StatusSeeOther)
 }
