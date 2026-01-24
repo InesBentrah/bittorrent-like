@@ -417,8 +417,9 @@ func channelHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.ParseMultipartForm(50 << 20)
+	fileHeaders := r.MultipartForm.File["files"]
 
-	if r.FormValue("file") != "" {
+	if len(fileHeaders) > 0 {
 		fmt.Println("(actionchannel)Envoyer d'un fichier")
 		tmpDir, _ := os.MkdirTemp("", "upload-*")
 

@@ -332,7 +332,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 		<form action="/channel-handler" method="post" enctype="multipart/form-data">
 			<input type="text" name="message" placeholder="Enter your message">
 			<br>
-			<input type="file" id="files" name="files"><meta charset="UTF-8">
+			<input type="file" id="files" name="files">
 			<input type="submit" value="Send">
 		</form>
 		`
@@ -350,7 +350,7 @@ func communicationChannel(w http.ResponseWriter, r *http.Request) {
 				peersList += fmt.Sprintf(`<label>👑 ME 👑</label>`)
 				break
 			} else {
-				peersList += fmt.Sprintf(`<label><input type="radio" name="peer-rm" value="%s">👑 %s 👑</label>`, html.EscapeString(peer.Name), html.EscapeString(peer.Name))
+				peersList += fmt.Sprintf(`<label>👑 %s 👑</label>`, html.EscapeString(peer.Name))
 				break
 			}
 		}

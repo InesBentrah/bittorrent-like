@@ -612,6 +612,7 @@ func SendChannelReply(conn *net.UDPConn, id uint32, data []byte, destAddr net.Ad
 				channel.Chat = append(channel.Chat[1:], msgRecv)
 			}
 		} else {
+			fmt.Println("Message décrypté : ", msgRecv)
 			SendMessageChannel(conn, nameChannel, []byte(msgRecv), true, privateKey)
 		}
 
