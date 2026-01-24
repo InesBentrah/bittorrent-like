@@ -85,6 +85,7 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 			log.Fatal("Can't reach server")
 		} else {
 			fmt.Println("HANSHAKE SUCCEED")
+			utils.MyAddr = src.GetPeerAdresses(utils.Username)
 			utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 
 			go func() {
@@ -99,13 +100,13 @@ func SubscribeName(w http.ResponseWriter, r *http.Request) {
 							log.Fatal("Can't reach server")
 						} else {
 							fmt.Println("HANSHAKE SUCCEED")
+							utils.MyAddr = src.GetPeerAdresses(utils.Username)
 						}
 						utils.MyAddr = src.GetPeerAdresses(utils.Username)
 					}
 				}
 			}()
 		}
-		utils.MyAddr = src.GetPeerAdresses(utils.Username)
 
 		http.Redirect(w, r, "/share-files", http.StatusSeeOther)
 
@@ -246,6 +247,9 @@ func handshakeHandler(w http.ResponseWriter, r *http.Request) {
 
 					http.Redirect(w, r, "/chooseCommunication", http.StatusSeeOther)
 					return
+				}
+				if ActualPeerName == utils.ServerName {
+					utils.MyAddr = src.GetPeerAdresses(utils.Username)
 				}
 				addr, _ = utils.GetPeerAddr(ActualPeerName)
 			}

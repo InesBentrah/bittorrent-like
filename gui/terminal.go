@@ -57,6 +57,8 @@ func GuiTerminal() {
 		if utils.DebugAll {
 			fmt.Println("HANSHAKE SUCCEED")
 		}
+		utils.MyAddr = src.GetPeerAdresses(utils.Username)
+
 		utils.AddrServeur, err = net.ResolveUDPAddr("udp", peerAddr)
 		go func() {
 			for {
@@ -72,8 +74,6 @@ func GuiTerminal() {
 
 		}()
 	}
-
-	utils.MyAddr = src.GetPeerAdresses(utils.Username)
 
 	//* thread pour clean les peer non connecter
 	go func() {
@@ -131,6 +131,9 @@ func GuiTerminal() {
 			continue
 		} else {
 			peer, _ = utils.GetPeer(addr)
+			if peername == utils.ServerName {
+				utils.MyAddr = src.GetPeerAdresses(utils.Username)
+			}
 		}
 
 		for {

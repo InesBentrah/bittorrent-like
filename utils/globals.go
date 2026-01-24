@@ -133,7 +133,7 @@ const RTTseuil int = 10
 var Server *Peer = nil
 var AddrServeur net.Addr = nil
 var Username string
-var MyAddr string = nil
+var MyAddr []string
 var Root *Node = nil
 var ChannelTree map[string]*Node = make(map[string]*Node)
 

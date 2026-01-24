@@ -829,11 +829,15 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 	fmt.Println("*** KEEPALIVE *** with", destAddr)
 
 	for {
-		_, ok := utils.GetPeer(destAddr)
+		peer, ok := utils.GetPeer(destAddr)
 		if !ok {
 			log.Println("disconnected to", destAddr)
 			break
 
+		}
+
+		if peer.Name == utils.ServerName {
+			utils.MyAddr = GetPeerAdresses(utils.Username)
 		}
 
 		if SendPingRequest(conn, destAddr) != nil {
@@ -845,7 +849,14 @@ func KeepAlive(conn *net.UDPConn, destAddr string) {
 				log.Println("failed : keepalive", destAddr)
 			}
 			peer, _ := utils.GetPeer(destAddr)
-			HandShake(peer.Name, conn)
+			ok, _ := HandShake(peer.Name, conn)
+			if ok {
+				if peer.Name == utils.ServerName {
+					utils.MyAddr = GetPeerAdresses(utils.Username)
+				}
+			} else {
+				break
+			}
 
 		}
 
