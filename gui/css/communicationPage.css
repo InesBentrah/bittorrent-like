@@ -30,7 +30,8 @@ body{
     display: flex;
     gap: 10px;
     overflow-y: auto;
-    max-height: 85vh
+    max-height: 85vh;
+    overflow-x: auto;
 }
 
 .tree {
@@ -47,6 +48,10 @@ body{
     font-size: 0.8em;
     margin-bottom: 4px;
     line-height: 1.2em;
+    overflow-y: auto;
+    overflow-x: auto;
+    max-height: 85vh;
+    white-space: nowrap;
 }
 
 .chat-form {

@@ -738,7 +738,30 @@ func SendMessageChannel(conn *net.UDPConn, channelName string, message []byte, i
 	return data
 }
 
-func SendDataChannel(conn *net.UDPConn, channelName string, node *utils.Node, isCreator bool, privateKey *ecdsa.PrivateKey, senderAddr *net.UDPAddr) int {
+func SendDownloadFinished(conn *net.UDPConn, destAddr net.Addr, channelName string, hash []byte, privateKey *ecdsa.PrivateKey) {
+	if utils.DebugAll || utils.DebugExecution {
+		fmt.Println("*** SendDownloadFinished ***")
+	}
+
+	id := utils.GenereNewID()
+	downloadFinished := utils.GetDownloadFinished(binary.BigEndian.Uint32(id), channelName, hash)
+	downloadFinished = utils.SignMessage(downloadFinished, privateKey)
+
+	okreply := func(codeReply uint8) bool {
+		return codeReply == utils.PingReply
+	}
+
+	peer, _ := utils.GetPeer(destAddr.String())
+
+	peerAddrUDP, _ := net.ResolveUDPAddr("udp", destAddr.String())
+	getRequest := func() []byte {
+		return downloadFinished
+	}
+
+	SendRequest(conn, peerAddrUDP, peer.Key, okreply, getRequest)
+}
+
+func SendDataChannel(conn *net.UDPConn, channelName string, hash []byte, isCreator bool, senderAddr *net.UDPAddr) ([]byte, int) {
 	if utils.DebugExecution || utils.DebugAll {
 		fmt.Println("*** SendDataChannel ***")
 	}
@@ -746,9 +769,13 @@ func SendDataChannel(conn *net.UDPConn, channelName string, node *utils.Node, is
 	id := utils.GenereNewID()
 
 	okreply := func(codeReply uint8) bool {
-		return codeReply == utils.PingReply
+		return codeReply == utils.ChannelFileReply
 	}
 
+	hashAsked := hash[7+len(channelName)+1 : 7+len(channelName)+1+32]
+	content := SearchHashFromMap(true, channelName, hashAsked)
+	var data []byte
+	var l int
 	channel := FindChannelByName(channelName)
 	if isCreator {
 		for i := 0; i < len(channel.Peers); i += 1 {
@@ -757,13 +784,13 @@ func SendDataChannel(conn *net.UDPConn, channelName string, node *utils.Node, is
 
 			getRequest := func() []byte {
 				var DatumReply []byte
-				DatumReply = utils.GetChannelFile(binary.BigEndian.Uint32(id), node, channel.Name, peerDest.CryptoKey)
+				DatumReply = utils.GetChannelFile(binary.BigEndian.Uint32(id), false, content, channel.Name, peerDest.CryptoKey)
 
 				return DatumReply
 			}
 
-			utils.FollowUpDownload[string(utils.GetHashOfNode(*node))] += 1
-			SendRequest(conn, addr, peerDest.Key, okreply, getRequest)
+			utils.FollowUpDownload[string(hash)] += 1
+			data, l = SendRequest(conn, addr, peerDest.Key, okreply, getRequest)
 		}
 	} else {
 		var creatorChannel *utils.Peer
@@ -778,20 +805,20 @@ func SendDataChannel(conn *net.UDPConn, channelName string, node *utils.Node, is
 		netAddr, err := net.ResolveUDPAddr("udp", creatorChannel.Adresse.String())
 		if err != nil {
 			fmt.Println("Problème lors de la creation de la socket")
-			return 0
+			return []byte{}, -1
 		}
 
 		getRequest := func() []byte {
 			var DatumReply []byte
-			DatumReply = utils.GetChannelFile(binary.BigEndian.Uint32(id), node, channel.Name, creatorChannel.CryptoKey)
+			DatumReply = utils.GetChannelFile(binary.BigEndian.Uint32(id), false, content, channel.Name, creatorChannel.CryptoKey)
 
 			return DatumReply
 		}
-		utils.FollowUpDownload[string(utils.GetHashOfNode(*node))] += 1
-		SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
+		utils.FollowUpDownload[string(hash)] += 1
+		data, l = SendRequest(conn, netAddr, creatorChannel.Key, okreply, getRequest)
 	}
 
-	return 0
+	return data, l
 }
 
 func KeepAlive(conn *net.UDPConn, destAddr string) {
