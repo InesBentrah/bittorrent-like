@@ -235,7 +235,9 @@ func choosePersonneToExchange(w http.ResponseWriter, r *http.Request) {
 }
 
 func communicationPeer(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("*** communicationPeer ***")
+	if utils.DebugExecution || utils.DebugAll {
+		fmt.Println("*** communicationPeer ***")
+	}
 	if ActualPeerName == "" || CurrentDirectory == "" {
 		http.Redirect(w, r, "/chooseCommunication", http.StatusSeeOther)
 		return

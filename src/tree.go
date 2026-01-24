@@ -479,7 +479,9 @@ func TabToDir(tabDir []*utils.Node) []*utils.Node {
 }
 
 func CreateFileFromData(namePeer string, datagramReceived []byte, nameFile string) {
-	fmt.Println("*** CreateFileFromData ***")
+	if utils.DebugExecution || utils.DebugAll {
+		fmt.Println("*** CreateFileFromData ***")
+	}
 
 	// infos de la data
 	lenHashReceived := binary.BigEndian.Uint16(datagramReceived[5:7])

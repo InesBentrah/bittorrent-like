@@ -346,9 +346,9 @@ func SendRequest(conn *net.UDPConn, destAddr *net.UDPAddr, destPublicKey *ecdsa.
 					count := countSendRequest
 					muCount.Unlock()
 					log.Println("apres rp , count:", count)
+					fmt.Println("==>> Reception d'un HelloReply")
 				}
 
-				fmt.Println("==>> Reception d'un HelloReply")
 				// bitmap 4 byte + names qui doit etre au moins 1 byte du coups faut length >=5
 				if len(buffer) != (7+int(length)+64) || length <= 4 {
 					return nil, -1
@@ -869,8 +869,10 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	}
 
 	peerAddress := GetPeerAdresses(peerName)
-	for i, item := range peerAddress {
-		fmt.Println(i, ":", item)
+	if utils.DebugAll {
+		for i, item := range peerAddress {
+			fmt.Println(i, ":", item)
+		}
 	}
 	if len(peerAddress) <= 1 {
 		log.Println(peerName + ": " + "hasn't register adresses")
@@ -895,11 +897,15 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 
 			data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
 			if data != nil {
-				fmt.Println("Succes de l'envoie du HelloRequest")
+				if utils.DebugAll {
+					fmt.Println("Succes de l'envoie du HelloRequest")
+				}
 				peerAddr = item
 				break
 			} else {
-				fmt.Println("(handshake) NATTraversal")
+				if utils.DebugAll {
+					fmt.Println("(handshake) NATTraversal")
+				}
 				NATTraversal(conn, item, utils.PrivateKey)
 				data = SendHelloRequest(conn, peerName, item, peerPublicKey, utils.PrivateKey)
 				if data != nil {
@@ -936,7 +942,9 @@ func HandShake(peerName string, conn *net.UDPConn) (bool, string) {
 	}
 
 	if !ok {
-		fmt.Println("AJOUT D'UN NOUVEAU PEER !!!")
+		if utils.DebugAll {
+			fmt.Println("AJOUT D'UN NOUVEAU PEER !!!")
+		}
 		newPeer := &utils.Peer{
 			Name:         peerName,
 			Key:          peerPublicKey,

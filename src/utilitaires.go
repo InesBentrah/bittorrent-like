@@ -94,13 +94,16 @@ func ContainsSlice(tab1, tab2 []string) bool {
 }
 
 func DownloadAll(hash []byte, path string, nameComm string, peer *utils.Peer) string {
-	fmt.Println("*** downloadAll ***")
-	fmt.Print("path : ", path)
-
-	fmt.Println("(downloadAll) hash demandé : ", hash)
+	if utils.DebugAll || utils.DebugExecution {
+		fmt.Println("*** downloadAll ***")
+	}
+	if utils.DebugAll {
+		fmt.Print("path : ", path)
+		fmt.Println("(downloadAll) hash demandé : ", hash)
+	}
 	var data []byte
 	var l int
-	if nameComm != peer.Name {
+	if nameComm == peer.Name {
 		data, l = SendDatumRequest(utils.ConnCommu, peer.Adresse.String(), hash, peer.Key)
 		if l <= 40 && data[39] == utils.NoDataReply {
 			fmt.Println("Failure while asking data")
@@ -119,7 +122,9 @@ func DownloadAll(hash []byte, path string, nameComm string, peer *utils.Peer) st
 	switch data[39] {
 
 	case utils.CHUNK, utils.BIG:
-		fmt.Println("(chunk/big)path :", path)
+		if utils.DebugAll {
+			fmt.Println("(chunk/big)path :", path)
+		}
 		node := GetFile(data, peer)
 		if node != nil {
 			NodeToFic(nameComm, node, path, false)
@@ -128,8 +133,9 @@ func DownloadAll(hash []byte, path string, nameComm string, peer *utils.Peer) st
 			return path
 		}
 	case utils.DIRECTORY:
-		fmt.Println("(directory)path :", path)
-
+		if utils.DebugAll {
+			fmt.Println("(directory)path :", path)
+		}
 		entries := data[40:]
 		err := os.MkdirAll(path, 0755)
 		if err != nil {

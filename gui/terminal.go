@@ -23,7 +23,7 @@ func GuiTerminal() {
 	utils.OkConfi = utils.AskConfirmation("Do you want to encrypt your files (and discussions) ?", scan)
 	utils.OkMessage = utils.AskConfirmation("Do you want to chat with others peers ?", scan)
 	utils.OkChannel = utils.AskConfirmation("Do you want to be invited in channels ?", scan)
-
+	fmt.Println("")
 	// boucle to enter a peername
 	for {
 		utils.PrintAttente("Enter a peername to subscribe please :")
@@ -108,15 +108,18 @@ func GuiTerminal() {
 		os.Mkdir("Downloads", 0755)
 	}
 
+	utils.PrintSuccess("⋆｡°✩ Your current username is " + utils.Username + " ✩°｡⋆\n")
 	for {
-		fmt.Println("-- My username is ", utils.Username, " --")
 		listPeer := src.GetPeersList()
-		fmt.Println("MON ADRESSE: ", src.GetPeerAdresses(utils.Username))
 		utils.PrintAttente("List of peers : ")
-		for i, item := range listPeer {
-			fmt.Println(i, ":", item)
+		x := 0
+		for _, item := range listPeer[:len(listPeer)-1] {
+			if item != utils.Username {
+				fmt.Println(x, ":", item)
+				x++
+			}
 		}
-		utils.PrintAttente("peername choosed :")
+		utils.PrintAttente("\nEnter the peername you want to exchange with :")
 		scan.Scan()
 		peername := scan.Text()
 
@@ -129,7 +132,7 @@ func GuiTerminal() {
 		}
 
 		for {
-			utils.PrintAttente("Do you want to download all files ????? (y/n)")
+			utils.PrintAttente("\nDo you want to download all of his/her files ?? (y/n)")
 			scan.Scan()
 			rp := scan.Text()
 			if strings.ToLower(rp) == "y" {
@@ -236,11 +239,11 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 	var pentryname string
 	var entryname string
 	for {
-		fmt.Println("all entryname you can enter :")
+		utils.PrintAttente("\nAll entryname you can enter :")
 		for name, _ := range entries {
-			fmt.Println(name)
+			fmt.Println("\t", name)
 		}
-		fmt.Println("Enter a entryname to get or enter \"..\" ")
+		utils.PrintAttente("\nEnter a entryname to get or enter \"..\" ")
 		scan.Scan()
 		entryname = scan.Text()
 		hash, ok := entries[entryname]
@@ -285,16 +288,22 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 				start := time.Now()
 				tmp, _ = src.SendDatumRequest(conn, peer.Adresse.String(), hash, peer.Key)
 				if len(tmp) == 0 {
-					fmt.Println("Echec de la recupération de la réponse....")
+					utils.PrintError("Echec de la recupération de la réponse....", false)
 					continue
 				}
 				if tmp[39] == utils.CHUNK || tmp[39] == utils.BIG {
-					fmt.Println("file enter :", entryname)
+					if utils.DebugAll {
+						fmt.Println("file enter :", entryname)
+					}
 					node := GetFile(tmp, peer)
 					end := time.Now()
-					log.Println("time to have file ", entryname, ": ", end.Sub(start).Seconds())
+					utils.PrintSuccess("Time to have file " + entryname + ": ")
+					fmt.Println(end.Sub(start).Seconds())
+
 					parentNode.Childrens = append(parentNode.Childrens, node)
 					src.NodeToFic(peer.Name, node, entryname, true)
+
+					utils.PrintSuccess("-> ⋆｡°✩ File downloaded with success ✩°｡⋆ <-")
 
 				} else {
 
@@ -305,7 +314,9 @@ func tmp1(conn *net.UDPConn, scan *bufio.Scanner, peer *utils.Peer) int {
 						Content: tmp[40:],
 					}
 					parentNode.Childrens = append(parentNode.Childrens, newNode)
-					fmt.Println("addNode ", entryname, "to ", pentryname)
+					if utils.DebugAll {
+						fmt.Println("addNode ", entryname, "to ", pentryname)
+					}
 					src.GetEntries(tmp, entries, peer, newNode)
 					parentNode = newNode
 					pentryname = entryname

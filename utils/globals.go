@@ -157,9 +157,9 @@ var FenetreSendedGlobal map[string]chan *Datagramme = make(map[string]chan *Data
 var CryptoKeys ConfidentialityKeys = SetUpCrypto()
 
 const DebugTree = false
-const DebugExecution = true
+const DebugExecution = false
 const DebugPeers = false
-const DebugChannels = true
+const DebugChannels = false
 const DebugAll = false
 const DebugData = false
 const DebugThread = false

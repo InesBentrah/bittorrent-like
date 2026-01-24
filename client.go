@@ -14,6 +14,7 @@ func main() {
 
 	flag.Parse()
 
+	fmt.Print("\033[2J\033[H")
 	if *terminal {
 		utils.Root = src.CreateTreeFromDir(false, "")
 		src.InitArbreMap(false, "")
