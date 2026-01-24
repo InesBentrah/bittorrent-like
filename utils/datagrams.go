@@ -296,17 +296,17 @@ func GetChannelMsg(id uint32, chatmsg []byte, channelName string, cryptoKey *ecd
 	if cryptoKey != nil {
 		fmt.Println("Message chiffré ~~")
 		fmt.Println("Message avant chiffrement : ", chatmsg)
+		chatmsg = append([]byte(channelName+"\n"), chatmsg...)
 		msgBytes := Encryption(chatmsg, cryptoKey)
 		fmt.Println("Message apres chiffrement : ", msgBytes)
 		fmt.Println("Taille du message : ", len(msgBytes))
-		msg = make([]byte, 7+len(channelName)+1+len(msgBytes))
+		msg = make([]byte, 7+len(msgBytes))
 		binary.BigEndian.PutUint32(msg[0:4], id)
 
 		msg[4] = uint8(ChannelMessage)
 
-		binary.BigEndian.PutUint16(msg[5:7], uint16(len(msgBytes)+len(channelName)+1))
-		copy(msg[7:], channelName+"\n")
-		copy(msg[7+len(channelName)+1:], msgBytes)
+		binary.BigEndian.PutUint16(msg[5:7], uint16(len(chatmsg)))
+		copy(msg[7:], msgBytes)
 
 	} else {
 		msg = make([]byte, 7+len(chatmsg)+len(channelName)+1)
